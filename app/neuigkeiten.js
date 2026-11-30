@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-11-30-werkstatt-reset-deutsch-lp', datum:'2026-11-30', fuer:'lehrer', text:'🔁 Rechtschreib-Werkstatt: Anfragen zum Zurücksetzen gehen nur noch an die Deutschlehrperson der Schüler:in (laut Stundenplan), sonst an die Klassenlehrperson.'},
   {id:'2026-11-30-umfrage-lesbar', datum:'2026-11-30', fuer:'lehrer', text:'📊 Blitzumfrage am Beamer besser lesbar: dunkle Schrift auf weissen Karten, gelbe Balken, grössere Zahlen und Knöpfe.'},
   {id:'2026-11-27-noten-kopieren', datum:'2026-11-27', fuer:'lehrer', text:'📋 Noten für LehrerOffice: In der Prüfung öffnet «📋 Noten kopieren» die Liste in der Reihenfolge von LehrerOffice (nach Vorname, umstellbar auf Nachname). Alle der Klasse sind dabei, Kranke und wer nicht geschrieben hat bekommen eine leere Zeile. Wer nur noch in LehrerOffice steht (z. B. ausgetreten), trägst du einmal ein – wird pro Klasse gemerkt. «📋 Kopieren», in LehrerOffice die Notenfelder aller Personen markieren, Ctrl+V.'},
   {id:'2026-11-27-notenmassstab-monitor', datum:'2026-11-27', fuer:'lehrer', text:'📏 Notenmassstab nach der Korrektur: In der Prüfung gibt es neu den Knopf «📏 Notenmassstab». Dort stellst du z. B. «DBK mit reduzierter 6» ein (6 schon ab 57 von 60 Punkten, darunter DBK-Formel) und siehst sofort pro Person «bisher → neu» und den Schnitt. Sind die Resultate schon frei, werden die Noten im Notenrechner nachgeführt; von Hand gesetzte Noten (✍️) bleiben.'},

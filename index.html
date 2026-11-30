@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=bfd9132fec" defer></script>
+<script src="app/neuigkeiten.js?v=585b34ac99" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -45993,21 +45993,35 @@ window.addEventListener('message', function(e){
   }
   if(pruefIstLehrer()){ rsrSenden(e.source, {__rswResetOk:true, part:part}); return; }
   var res = (state.resources || []).filter(function(r){ return r.id === rid; })[0], p = state.profile || {};
-  setDoc(doc(rsrCol(), rsrId(rid, part)), {
-    uid:state.user.uid, name:(p.displayName || p.username || '?') + (p.nachname ? ' ' + p.nachname : ''), klasse:p.klasse || state.klasse,
+  rsrZustaendig().then(function(lp){ return setDoc(doc(rsrCol(), rsrId(rid, part)), {
+    lp:lp, uid:state.user.uid, name:(p.displayName || p.username || '?') + (p.nachname ? ' ' + p.nachname : ''), klasse:p.klasse || state.klasse,
     rid:rid, titel:res ? (res.title || res.fileName || '') : '', part:part, status:'offen', am:serverTimestamp()
-  }).then(function(){ rsrSenden(e.source, {__rswResetStatus:true, part:part, status:'gesendet'}); },
+  }); }).then(function(){ rsrSenden(e.source, {__rswResetStatus:true, part:part, status:'gesendet'}); },
     function(err){ console.error('Reset-Anfrage', err); rsrSenden(e.source, {__rswResetStatus:true, part:part, status:'fehler'}); });
 });
 
-// Lehrpersonen: offene Anfragen live beobachten. Jan sieht alle, die anderen die ihrer Klasse.
+// Zuständig ist die Deutschlehrperson (Jan, 30.11.2026): Seite der Deutsch-Gruppe aus dem Stundenplan, sonst die eigene Klasse.
+function rsrZustaendig(){
+  var klasse = (state.profile && state.profile.klasse) || state.klasse;
+  return loadMitgliedGruppen().then(function(list){
+    var g = list.filter(function(x){ return x.fach === 'deutsch' && x.quelle === 'stundenplan' && x.ownerKlasse; })[0];
+    return g ? g.ownerKlasse : klasse;
+  });
+}
+// Nur die Anfragen an die eigene Seite, auch beim Blick in eine andere Klasse und auch für Jan (Anfragen ohne lp: Klasse).
+// Gefiltert wird hier: ältere Anfragen und noch offene alte Tabs schreiben kein lp.
+function rsrMeine(snap){
+  var heim = heimKlasse();
+  return rsrListe(snap).filter(function(a){ return !!heim && (a.lp || a.klasse) === heim; });
+}
+// Lehrpersonen: offene Anfragen an die eigene Seite live beobachten.
 var rsr = {unsub:null, gemeldet:{}, offen:[]};
 function rsrDarf(){ return !!(state.profile && state.profile.role === 'teacher' && !isLeitung() && !istPraktikum() && !alsSchueler()); }
 function rsrLehrerStart(){
   if(!rsrDarf() || AKT_FENSTER) return;
   if(rsr.unsub) rsr.unsub();
-  rsr.unsub = onSnapshot(istJan() ? rsrCol() : query(rsrCol(), where('klasse', '==', state.klasse)), function(snap){
-    rsr.offen = rsrListe(snap).filter(function(a){ return a.status === 'offen'; });
+  rsr.unsub = onSnapshot(rsrCol(), function(snap){
+    rsr.offen = rsrMeine(snap).filter(function(a){ return a.status === 'offen'; });
     var neu = rsr.offen.filter(function(a){ return !rsr.gemeldet[a.id]; });
     rsr.offen.forEach(function(a){ rsr.gemeldet[a.id] = 1; });
     if(!neu.length) return;
@@ -46024,10 +46038,10 @@ function openResetAnfragen(){
     '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Schliessen</button></div>', 'modal-wide');
   document.getElementById('modalCancel').addEventListener('click', closeModal);
   function liste(){
-    getDocs(istJan() ? rsrCol() : query(rsrCol(), where('klasse', '==', state.klasse))).then(function(snap){
+    getDocs(rsrCol()).then(function(snap){
       var el = document.getElementById('rsrListe');
       if(!el) return;
-      var list = rsrListe(snap);
+      var list = rsrMeine(snap);
       el.innerHTML = list.length ? list.map(function(a){
         var st = a.status === 'ok' ? '✓ bestätigt – wird beim nächsten Öffnen gelöscht' : a.status === 'nein' ? '✕ abgelehnt' : '⏳ wartet auf dich';
         var knoepfe = a.status === 'offen'
