@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=0dbb3b4f2f" defer></script>
+<script src="app/neuigkeiten.js?v=236cdbae57" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -34160,7 +34160,24 @@ function lphHandKlick(){
       if(err && err.code === 'permission-denied' && auth.currentUser) return auth.currentUser.getIdToken(true).then(function(){ return fsSetDoc(handDoc, handDaten, {merge:true}); });
       throw err;
     })
-    .catch(function(err){ console.error('Lernphase: Handzeichen', err); toast('Handzeichen konnte nicht gesendet werden — nochmals versuchen.'); lph.hand = oben ? 0 : lph.hand; lphHandBtnZeichnen(); });
+    .catch(function(err){
+      if(!(err && err.code === 'permission-denied')) return lphHandFehler(err, oben);
+      // Auch mit frischem Token abgelehnt: beim Server nachsehen, ob die Phase noch läuft (30.11.2026, G3b:
+      // Knopf noch sichtbar, Phase schon weg). Läuft dieselbe noch, ist es ein echter Rechtefehler → melden.
+      return getDocsFromServer(lphQuery()).then(function(snap){
+        lphVerarbeiten(snap.docs, false);
+        var a = lph.aktiv;
+        if(a && lphRef(a.id).path === handDoc.parent.parent.path && (a.startMs || 0) === handDaten.phase) return lphHandFehler(err, oben);
+        lph.hand = 0; lphHandBtnZeichnen();
+        toast(a ? 'Es läuft inzwischen eine andere Lernphase — bitte nochmals tippen.' : 'Die Lernphase ist schon beendet.');
+      }, function(){ lphHandFehler(err, oben); });
+    });
+}
+function lphHandFehler(err, oben){
+  console.error('Lernphase: Handzeichen', err);
+  toast('Handzeichen konnte nicht gesendet werden — nochmals versuchen.');
+  if(oben) lph.hand = 0;
+  lphHandBtnZeichnen();
 }
 
 /* ---------- Lehrperson ---------- */
@@ -37826,7 +37843,7 @@ async function pruefImportEditor(){
     cfg = null; bereit();
     if(!datei) return;
     datei.text().then(function(txt){
-      var c = JSON.parse(txt), liste = pruefAusConfig(c);
+      var c = pruefDateiLesen(txt, datei.name), liste = pruefAusConfig(c);
       cfg = c; dateiName = datei.name;
       var summe = Math.round(liste.reduce(function(s, f){ return s + f.punkte; }, 0) * 100) / 100;
       var tEl = document.getElementById('prTitel');
@@ -37835,7 +37852,7 @@ async function pruefImportEditor(){
       info.innerHTML = '<p class="pr-hinweis">✅ <b>'+esc(c.titel || datei.name)+'</b>: '+c.aufgaben.length+' Aufgaben → '+liste.length+' Fragen, <b>'+pruefZahlText(summe)+' Punkte</b>'+
         (c.totalPunkte && Math.abs(c.totalPunkte - summe) > 0.01 ? ' <span class="pr-warn">(Papier: '+esc(String(c.totalPunkte))+' Punkte)</span>' : '')+'</p>';
       bereit();
-    }).catch(function(err){ console.error(err); info.innerHTML = '<p class="pr-hinweis pr-warn">Die Datei liess sich nicht lesen: '+esc(err.message || String(err))+'</p>'; });
+    }).catch(function(err){ info.innerHTML = '<p class="pr-hinweis pr-warn">⚠️ '+esc(pruefDateiMeldung(err))+'</p>'; });
   });
   okBtn.addEventListener('click', async function(){
     var titel = document.getElementById('prTitel').value.trim();
@@ -37992,6 +38009,28 @@ function pruefPunkteTeilen(total, n){
   var out = [], rest = Math.round(total * 2);
   for(var i = 0; i < n; i++){ var h = Math.floor(rest / (n - i)); out.push(h / 2); rest -= h; }
   return out.reverse().map(function(x){ return x > 0 ? x : 0.5; });
+}
+// Falsche Datei gewählt: kein Fehler der Library, sondern eine Meldung für die Lehrperson (29.11.2026, Frey).
+function pruefDateiFehler(text){ var e = new Error(text); e.falscheDatei = true; return e; }
+// Gelesenen Text → config. Falsche Dateien bekommen eine klare Meldung mit dem richtigen Weg.
+function pruefDateiLesen(txt, name){
+  var c;
+  if(/\.html?$/i.test(name || '') || /^\s*(<!doctype|<html)/i.test(txt)) throw pruefDateiFehler('Das ist eine Webseite (.html). Lade sie als Übung ins Fach und wähle dann hier oben «📄 Aus einer Übung». Für den Import braucht es die Prüfungsdatei (.json).');
+  if(/\.(pdf|docx?|pptx?|odt|pages|rtf|txt)$/i.test(name || '')) throw pruefDateiFehler('Das ist ein Dokument (Word, PDF, Text …). Der Import braucht die Prüfungsdatei (.json) mit der Liste «aufgaben».');
+  try{ c = JSON.parse(txt); }catch(e){ throw pruefDateiFehler('Die Datei ist kein gültiges JSON. Fehlt irgendwo ein Komma oder eine Klammer?'); }
+  if(!c || !Array.isArray(c.aufgaben)){
+    if(c && (c.format === 'library-material-1' || Array.isArray(c.millionaer) || Array.isArray(c.karteikarten))) throw pruefDateiFehler('Das ist ein Material-Paket (Quiz, Karteikarten, Spiel-Set …). Importiere es unter 🗃️ Unterrichtsmaterial › «📥 Paket importieren».');
+    var felder = c && typeof c === 'object' && !Array.isArray(c) ? Object.keys(c).slice(0, 8) : [];
+    throw pruefDateiFehler('Das ist keine Prüfungsdatei: Die Liste «aufgaben» fehlt' + (felder.length ? ' (gefunden: ' + felder.map(function(f){ return f.slice(0, 30); }).join(', ') + ')' : '') +
+      '. Hat eine KI die Datei erstellt, lass sie ins Format des Prüfungs-Designs (config.json) umschreiben.');
+  }
+  return c;
+}
+// Nur echte Fehler ins 🐞 Fehler-Log, eine falsche Datei nicht. Gibt den Text für den Bildschirm zurück.
+function pruefDateiMeldung(err){
+  if(err && err.falscheDatei){ console.warn('Prüfungsdatei:', err.message); return err.message; }
+  console.error('Prüfungsdatei', err);
+  return 'Die Datei liess sich nicht lesen: ' + (err && err.message || String(err));
 }
 function pruefAusConfig(cfg){
   var out = [];
@@ -38285,7 +38324,7 @@ async function pruefBaukasten(p){
     '<button class="btn btn-primary btn-sm" id="prBkEDazu" type="button">＋ Hinzufügen</button></div></details>';
   h += '<details class="pr-bk-eigen"><summary>📥 Aus Prüfungsdatei übernehmen (config.json)</summary>'+
     '<p class="pr-hinweis">Die Datei der Papierprüfung (Skill «pruefung-design») laden – alle Aufgaben kommen mit denselben Punkten hierher: Lückentexte und Tabellen als einzelne Fragen pro Lücke/Zeile, freie Antworten als offene Fragen, Aufgaben mit Karte oder Bild in ihrer Online-Fassung aus der Datei. Danach wie gewohnt anpassen und speichern.</p>'+
-    '<input type="file" id="prBkDatei" class="modal-input" accept=".json,application/json">'+
+    '<input type="file" id="prBkDatei" class="modal-input" accept=".json,application/json"><div id="prBkDateiInfo"></div>'+
     '<label class="modal-label"><input type="checkbox" id="prBkDateiErs" checked> bisherige Aufgaben ersetzen</label></details>';
   h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="modalOk" type="button">Speichern</button></div>';
   openModal(h, 'pr-modal pr-modal-breit');
@@ -38294,8 +38333,9 @@ async function pruefBaukasten(p){
   document.getElementById('prBkDatei').addEventListener('change', function(){
     var datei = this.files && this.files[0], inp = this;
     if(!datei) return;
+    document.getElementById('prBkDateiInfo').innerHTML = '';
     datei.text().then(function(txt){
-      var cfg = JSON.parse(txt), liste = pruefAusConfig(cfg), rnd = pruefRng(p.seed || 1), bild = pruefBildSammler();
+      var cfg = pruefDateiLesen(txt, datei.name), liste = pruefAusConfig(cfg), rnd = pruefRng(p.seed || 1), bild = pruefBildSammler();
       if(document.getElementById('prBkDateiErs').checked) bs = [];
       liste.forEach(function(f){
         var r = pruefFrageBauen(f, null, '', {}, bild, rnd);
@@ -38305,7 +38345,7 @@ async function pruefBaukasten(p){
       });
       ersetzen = null; zeichnen();
       toast('📥 ' + liste.length + ' Fragen aus «' + (cfg.titel || datei.name) + '» übernommen (' + pruefZahlText(summe()) + ' Punkte) – Speichern nicht vergessen.');
-    }).catch(function(err){ console.error(err); toast('📥 Die Datei liess sich nicht lesen: ' + (err.message || String(err))); })
+    }).catch(function(err){ var el = document.getElementById('prBkDateiInfo'); if(el) el.innerHTML = '<p class="pr-hinweis pr-warn">⚠️ '+esc(pruefDateiMeldung(err))+'</p>'; })
       .then(function(){ inp.value = ''; });
   });
   document.getElementById('prBkKat').addEventListener('change', function(){ filterKat = this.value; document.getElementById('prBkPool').innerHTML = poolHtml(); });
