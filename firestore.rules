@@ -114,12 +114,21 @@ function isSignedIn() {
   return request.auth != null;
 }
 
+// Konto mit zugeteilter Rolle (Claims setzen nur die Admin-Skripte). Angemeldet
+// sein allein genügt nirgends: ein Konto ohne Claims sieht und schreibt nichts.
+function hatRolle() {
+  return isSignedIn()
+    && (request.auth.token.get('teacher', false) == true
+        || request.auth.token.get('leitung', false) == true
+        || (request.auth.token.get('klasse', '') is string && request.auth.token.get('klasse', '').size() > 0));
+}
+
 function isTeacher() {
   return isSignedIn() && request.auth.token.teacher == true;
 }
 
 function isOwner(uid) {
-  return isSignedIn() && request.auth.uid == uid;
+  return hatRolle() && request.auth.uid == uid;
 }
 
 function inKlasse(klasse) {
@@ -137,7 +146,7 @@ function isLeitung() {
 
 // Jan (Konto helfenberger): sieht z. B. alle Passwort-Anfragen.
 function isJan() {
-  return isSignedIn() && request.auth.token.email == 'helfenberger@helfenberger-library.app';
+  return isTeacher() && request.auth.token.email == 'helfenberger@helfenberger-library.app';
 }
 
 function canReadAll() {
@@ -179,7 +188,7 @@ function lehrerVoll() {
 // resource == null: nicht vorhandenes Dokument, soll «nicht gefunden» liefern.
 function inhaltLesbar() {
   return canReadAll()
-    || (isSignedIn() && (resource == null || resource.data.get('nurLehrer', false) != true));
+    || (hatRolle() && (resource == null || resource.data.get('nurLehrer', false) != true));
 }
 
 function energizerOk() {
@@ -214,8 +223,47 @@ service cloud.firestore {
     // Mitglied einer 👥 Gruppe, deren Lehrperson die Seite `klasse` gehört
     // (hier drin definiert, weil get() den Pfad mit {database} braucht).
     function inGruppeVon(klasse) {
-      return isSignedIn()
+      return hatRolle()
         && request.auth.uid in get(/databases/$(database)/documents/klassen/$(klasse)/appMeta/gruppenMitglieder).data.get('uids', []);
+    }
+
+    // Prüfungs-Teilnahme: welche Felder die Person selbst schreiben darf (pruefStarten,
+    // pruefStand, pruefVerstoss, pruefAbgabe in index.html). Alles andere (Punkte, Note
+    // von Hand, Korrektur, Startzeit nach dem Start …) setzt nur die Lehrperson.
+    function teilnahmeNeuOk() {
+      return request.resource.data.keys().hasOnly(['uid', 'name', 'status', 'aktiv', 'geladen', 'gestartetAm',
+            'startMs', 'lebt', 'antworten', 'beantwortet', 'max', 'verstoesse', 'seb', 'sprache'])
+        && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
+        && request.resource.data.get('verstoesse', []).size() == 0;
+    }
+    function teilnahmeFelderOk(klasse, pruefungId) {
+      let neu = request.resource.data.diff(resource.data).affectedKeys();
+      let eigene = ['status', 'aktiv', 'geladen', 'gestartetAm', 'lebt', 'antworten', 'beantwortet',
+        'verstoesse', 'gesperrtAm', 'abgegebenAm', 'sprache'];
+      // Verstösse kommen nur dazu (gespeichert werden höchstens die letzten 30).
+      return request.resource.data.get('verstoesse', []).size() >= resource.data.get('verstoesse', []).size()
+        && (neu.hasOnly(eigene)
+          // Seiten mit eigenem Prüfungsmodus rechnen selbst: Punkte nur genau bei der Abgabe.
+          || (neu.hasOnly(eigene.concat(['punkte', 'max', 'details']))
+              && request.resource.data.status == 'abgegeben'
+              && get(/databases/$(database)/documents/klassen/$(klasse)/pruefungen/$(pruefungId)).data.get('art', 'nativ') == 'nativ'
+              && request.resource.data.punkte is number && request.resource.data.max is number
+              && request.resource.data.punkte >= 0 && request.resource.data.punkte <= request.resource.data.max
+              && request.resource.data.details is list && request.resource.data.details.size() <= 100));
+    }
+
+    // Reset-Anfrage einer Schülerin / eines Schülers: nur für sich und die eigene Klasse.
+    function resetAnfrageOk(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['lp', 'uid', 'name', 'klasse', 'rid', 'titel', 'part', 'status', 'am'])
+        && d.uid == request.auth.uid && d.status == 'offen'
+        && id.matches(request.auth.uid + '_.+')
+        && d.klasse == request.auth.token.klasse
+        && d.get('lp', '') is string && d.get('lp', '').size() <= 60
+        && d.rid is string && d.rid.size() <= 200
+        && d.part is int && d.part >= 1 && d.part <= 9
+        && d.get('name', '') is string && d.get('name', '').size() <= 160
+        && d.get('titel', '') is string && d.get('titel', '').size() <= 300;
     }
 
     // ===================== KLASSEN =====================
@@ -226,13 +274,13 @@ service cloud.firestore {
       // Die App führt klassen/{k}/appMeta/gruppenMitglieder = {uids:[...]}
       // bei jeder Gruppenänderung nach (gruppenMitgliederSync in index.html).
       match /resources/{resourceId} {
-        allow read: if inKlasseLesen(klasse) || inGruppeVon(klasse) || isSignedIn();  // Lehrpersonen-Wechsler: alle Angemeldeten sehen die Übungslisten jeder Seite
+        allow read: if inKlasseLesen(klasse) || inGruppeVon(klasse) || hatRolle();  // Lehrpersonen-Wechsler: alle Konten mit Rolle sehen die Übungslisten jeder Seite
         allow create, update: if isTeacher();
         allow delete: if isTeacher();
       }
 
       match /folders/{folderId} {
-        allow read: if inKlasseLesen(klasse) || inGruppeVon(klasse) || isSignedIn();
+        allow read: if inKlasseLesen(klasse) || inGruppeVon(klasse) || hatRolle();
         allow create, update: if isTeacher();
         allow delete: if isTeacher();
       }
@@ -342,10 +390,12 @@ service cloud.firestore {
           allow read: if (isOwner(uid) && (inKlasse(klasse) || inGruppeVon(klasse))) || darfAuswerten();
           allow create: if isOwner(uid) && (inKlasse(klasse) || inGruppeVon(klasse))
             && request.resource.data.status == 'laeuft'
+            && teilnahmeNeuOk()
             && get(/databases/$(database)/documents/klassen/$(klasse)/pruefungen/$(pruefungId)).data.status == 'offen';
           allow update: if lehrerVoll() || (isOwner(uid) && (inKlasse(klasse) || inGruppeVon(klasse))
             && resource.data.status == 'laeuft'
-            && request.resource.data.status in ['laeuft', 'gesperrt', 'abgegeben']);
+            && request.resource.data.status in ['laeuft', 'gesperrt', 'abgegeben']
+            && teilnahmeFelderOk(klasse, pruefungId));
           // Separat, siehe oben: bei einem delete ist request.resource null.
           allow delete: if lehrerVoll();
         }
@@ -552,17 +602,13 @@ service cloud.firestore {
     // {uid, name, klasse, rid, titel, part, status, am}.
     match /resetAnfragen/{id} {
       allow read: if isOwner(resource.data.uid) || darfAuswerten();
-      allow create: if isSignedIn()
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == 'offen';
-      allow update: if (isOwner(resource.data.uid)
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.status == 'offen')
-        || (darfAuswerten()
+      allow create: if hatRolle() && resetAnfrageOk(id);
+      allow update: if (isOwner(resource.data.uid) && resetAnfrageOk(id))
+        || (lehrerVoll()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'entschiedenVon', 'entschiedenAm'])
           && request.resource.data.status in ['ok', 'nein']);
       // Separat: bei einem delete ist request.resource null.
-      allow delete: if isOwner(resource.data.uid) || darfAuswerten();
+      allow delete: if isOwner(resource.data.uid) || lehrerVoll();
     }
 
     // Login mit Vorname oder Schul-Kürzel: loginAliases/{slug} = {konten:[...]}.
@@ -728,7 +774,7 @@ service cloud.firestore {
     }
 
     match /schulLinks/{linkId} {
-      allow read: if canReadAll() || (isSignedIn() && resource.data.fuer == 'alle');
+      allow read: if canReadAll() || (hatRolle() && resource.data.fuer == 'alle');
       allow create, update: if isTeacher()
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.url is string && request.resource.data.url.size() <= 500
@@ -773,7 +819,7 @@ service cloud.firestore {
     // schreibt nur eigene Einträge, lesen und löschen nur Jan.
     match /fehlerLog/{fid} {
       allow read: if isJan();
-      allow create: if isSignedIn()
+      allow create: if hatRolle()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 1000
         && request.resource.data.stack is string && request.resource.data.stack.size() <= 4000

@@ -38,10 +38,10 @@ const EMAIL_DOMAIN = 'helfenberger-library.app';   // wie in index.html
 const HAUPTKLASSE = 'G3b';                          // behält bei doppelten Vornamen den nackten Namen
 const KLASSEN = ['G3b', 'G3a', 'E1c'];
 const LEHRPERSONEN = [
-  // passwort: null = unverändert lassen
+  // passwort: null = unverändert lassen. Nie Passwörter hier eintragen (öffentliches Repo), sie stehen nur in der Login-Liste.
   { username: 'helfenberger', displayName: 'Helfenberger', klasse: 'G3b', passwort: null },
-  { username: 'schlaepfer',   displayName: 'Schläpfer',    klasse: 'G3a', passwort: 'Schläpfer123' },
-  { username: 'schoch',       displayName: 'Schoch',       klasse: 'E1c', passwort: 'Schoch123' }
+  { username: 'schlaepfer',   displayName: 'Schläpfer',    klasse: 'G3a', passwort: null },
+  { username: 'schoch',       displayName: 'Schoch',       klasse: 'E1c', passwort: null }
 ];
 // Fach-Gäste: stehen im Blatt der Klasse, gehören aber eigentlich in eine
 // andere und sind nur in einem Fach dabei (students/{uid}.nurFach). In der

@@ -618,3 +618,87 @@ test('Werkstatt-Reset: Schüler:in fragt für sich an, Lehrperson bestätigt, Fr
   await assertFails(deleteDoc(doc(susA, 'resetAnfragen/sus_r1_1')));
   await assertSucceeds(deleteDoc(doc(sus, 'resetAnfragen/sus_r1_1')));
 });
+
+// ---------- 🔒 Rechte-Härtung (01.12.2026) ----------
+const TP = 'klassen/G3b/pruefungen/p1/teilnahmen/sus';
+const start = extra => Object.assign({ uid: 'sus', name: 'S', status: 'laeuft', aktiv: true, geladen: false, gestartetAm: serverTimestamp(), startMs: 1000,
+  lebt: serverTimestamp(), antworten: {}, beantwortet: 0, max: 5, verstoesse: [], seb: false, sprache: '' }, extra || {});
+async function pruefungMit(art, extra){
+  await seed('klassen/G3b/pruefungen/p1', Object.assign({ titel: 'X', status: 'offen' }, art ? { art: art } : {}));
+  await seed(TP, Object.assign({ uid: 'sus', name: 'S', status: 'laeuft', aktiv: true, startMs: 1000, antworten: {}, verstoesse: [], max: 5 }, extra || {}));
+}
+test('Teilnahme: Ablauf wie in der App (starten, Stand, Sperre, weiter, Abgabe)', async () => {
+  await seed('klassen/G3b/pruefungen/p1', { titel: 'X', status: 'offen', art: 'bank' });
+  const r = doc(db.sus(), TP), lp = doc(db.lp(), TP);
+  await assertSucceeds(setDoc(r, start()));
+  await assertSucceeds(updateDoc(r, { geladen: true }));
+  await assertSucceeds(updateDoc(r, { antworten: { a: 1 }, beantwortet: 1, lebt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(r, { status: 'gesperrt', aktiv: false, gesperrtAm: serverTimestamp(), verstoesse: [{ at: 1, grund: 'Tab' }], antworten: { a: 1 }, beantwortet: 1 }));
+  await assertFails(updateDoc(r, { status: 'laeuft' }));
+  await assertSucceeds(updateDoc(lp, { status: 'laeuft', aktiv: false, entsperrtAm: serverTimestamp(), startMs: 2000 }));
+  await assertSucceeds(updateDoc(r, { aktiv: true, geladen: false, lebt: serverTimestamp(), sprache: 'uk' }));
+  await assertSucceeds(updateDoc(r, { status: 'abgegeben', aktiv: false, antworten: { a: 2 }, beantwortet: 1, abgegebenAm: serverTimestamp() }));
+  await assertSucceeds(updateDoc(lp, { noteHand: 5, noteHandAm: serverTimestamp(), korrektur: { a: 1 }, punkte: 1, max: 1, details: [] }));
+  await assertFails(updateDoc(r, { antworten: { a: 3 } }));
+});
+test('Teilnahme: wiederholter Start (Verbindung verloren) geht durch', async () => {
+  await seed('klassen/G3b/pruefungen/p1', { titel: 'X', status: 'offen', art: 'bank' });
+  await assertSucceeds(setDoc(doc(db.sus(), TP), start()));
+  await assertSucceeds(setDoc(doc(db.sus(), TP), start()));
+});
+test('Teilnahme: nur eigene Felder beim Anlegen', async () => {
+  await seed('klassen/G3b/pruefungen/p1', { titel: 'X', status: 'offen', art: 'bank' });
+  for(const x of [{ noteHand: 6 }, { korrektur: { a: 5 } }, { punkte: 5 }, { details: [] }, { notiertAm: 1 }, { uid: 'andere' }, { verstoesse: [1] }])
+    await assertFails(setDoc(doc(db.sus(), TP), start(x)));
+});
+test('Teilnahme: nur eigene Felder beim Ändern', async () => {
+  await pruefungMit('bank');
+  for(const x of [{ noteHand: 6 }, { noteHandAm: 1 }, { korrektur: { a: 5 } }, { punkte: 5 }, { max: 1 }, { details: [] }, { startMs: 9e15 }, { notiertAm: 1 }, { name: 'Y' }, { uid: 'andere' }, { entsperrtAm: 1 }])
+    await assertFails(updateDoc(doc(db.sus(), TP), x));
+  await assertFails(updateDoc(doc(db.sus(), TP), { status: 'abgegeben', punkte: 5, max: 5, details: [] }));
+});
+test('Teilnahme: Punkte der Seite nur bei nativer Prüfung und nur mit der Abgabe', async () => {
+  for(const art of ['nativ', null]){
+    await pruefungMit(art);
+    const r = doc(db.sus(), TP);
+    await assertFails(updateDoc(r, { punkte: 5, max: 5, details: [] }));
+    await assertFails(updateDoc(r, { status: 'abgegeben', punkte: 6, max: 5, details: [] }));
+    await assertFails(updateDoc(r, { status: 'abgegeben', punkte: 5, max: 5, details: [], noteHand: 6 }));
+    await assertFails(updateDoc(r, { status: 'abgegeben', punkte: '5', max: 5, details: [] }));
+    await assertSucceeds(updateDoc(r, { status: 'abgegeben', aktiv: false, antworten: {}, beantwortet: 0, abgegebenAm: serverTimestamp(), punkte: 4, max: 5, details: [{ ok: true }] }));
+  }
+});
+test('Teilnahme: Verstösse werden nicht weniger', async () => {
+  await pruefungMit('bank', { verstoesse: [{ at: 1 }, { at: 2 }] });
+  await assertFails(updateDoc(doc(db.sus(), TP), { verstoesse: [] }));
+  await assertFails(updateDoc(doc(db.sus(), TP), { verstoesse: [{ at: 1 }] }));
+  await assertSucceeds(updateDoc(doc(db.sus(), TP), { status: 'gesperrt', verstoesse: [{ at: 1 }, { at: 2 }, { at: 3 }] }));
+});
+test('Konto ohne Rolle: liest und schreibt nichts', async () => {
+  const f = env.authenticatedContext('fremd', { email: 'fremd@example.com' }).firestore();
+  await seed('klassen/G3b/resources/r1', { subject: 'm' });
+  await seed('klassen/G3b/folders/f1', { subject: 'm' });
+  await seed('resourceContent/c1', { chunkCount: 1 });
+  await seed('resourceContent/c1/chunks/0', { html: 'x' });
+  await seed('schulLinks/l1', { fuer: 'alle', name: 'x', url: 'y' });
+  for(const pfad of ['klassen/G3b/resources/r1', 'klassen/G3b/folders/f1', 'resourceContent/c1', 'resourceContent/c1/chunks/0', 'schulLinks/l1']){
+    await assertFails(getDoc(doc(f, pfad)));
+    await assertSucceeds(getDoc(doc(db.sus(), pfad)));
+    await assertSucceeds(getDoc(doc(db.leitung(), pfad)));
+  }
+  await assertSucceeds(getDoc(doc(db.susA(), 'klassen/G3b/resources/r1')));
+  await assertFails(setDoc(doc(f, 'fehlerLog/a'), fl('fremd')));
+  await assertFails(setDoc(doc(f, 'resetAnfragen/fremd_r1_1'), { uid: 'fremd', klasse: 'G3b', rid: 'r1', part: 1, status: 'offen' }));
+  await assertFails(setDoc(doc(f, 'progress/fremd/resources/r1'), { a: 1 }));
+  await assertFails(setDoc(doc(f, 'streaks/fremd'), { a: 1 }));
+});
+test('Werkstatt-Reset: nur eigene Klasse, eigene ID, bekannte Felder', async () => {
+  const ok = { uid: 'sus', lp: 'G1b', name: 'S', klasse: 'G3b', rid: 'r1', titel: 'T', part: 1, status: 'offen', am: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(db.sus(), 'resetAnfragen/sus_r1_1'), ok));
+  await assertSucceeds(setDoc(doc(db.sus(), 'resetAnfragen/sus_r1_1'), ok));
+  await assertFails(setDoc(doc(db.sus(), 'resetAnfragen/susA_r1_1'), ok));
+  for(const x of [{ klasse: 'G3a' }, { extra: 1 }, { part: 99 }, { part: 'x' }, { name: 'x'.repeat(161) }, { titel: 'x'.repeat(301) }])
+    await assertFails(setDoc(doc(db.sus(), 'resetAnfragen/sus_r1_2'), Object.assign({}, ok, x)));
+  await assertFails(updateDoc(doc(db.leitung(), 'resetAnfragen/sus_r1_1'), { status: 'ok' }));
+  await assertFails(deleteDoc(doc(db.leitung(), 'resetAnfragen/sus_r1_1')));
+});
