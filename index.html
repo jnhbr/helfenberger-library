@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=9b268828d8">
+<link rel="stylesheet" href="app/stil.css?v=3785c6c62b">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=236cdbae57" defer></script>
+<script src="app/neuigkeiten.js?v=ecd34635ef" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1102,7 +1102,77 @@ async function loadMyCalendarEntries(ab){
     if(a.dueDate !== b.dueDate) return (a.dueDate||'').localeCompare(b.dueDate||'');
     return (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0) - (b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0);
   });
-  return all;
+  return schueler ? all : kalSerieBuendeln(all);
+}
+
+/* 🔗 SERIE (01.12.2026): Ein Eintrag für mehrere Klassen/Gruppen liegt in der Datenbank weiterhin einmal pro
+   Ziel (eigene Abgabe-Checkliste, eigene Mitglieder), alle mit demselben Feld serie und seiten = [Klassen-Seiten,
+   auf denen Teile liegen]. Lehrpersonen sehen EINE Karte: der Eintrag bekommt (nur im Speicher) teile = [Einträge];
+   im Abgabe-Fenster wechselt man per Reiter. Wird nur ein Teil geändert (z. B. anderes Datum), wird er zur eigenen Karte.
+   Teile auf Seiten anderer Klassen lädt nur, wer die Serie erstellt hat – niemand ändert aus Versehen fremde Einträge. */
+var kalRosterFremd = {};   // klasse -> {at, list}
+function kalSerieKey(e){
+  return JSON.stringify([e.serie, e.dueDate, e.type, e.subject || '', e.title || '', e.description || '', !!e.verborgen, !!e.nurOffen,
+    e.schreibenIn || '', e.lektion == null ? '' : e.lektion, calendarEntryResources(e).map(function(l){ return l.id; })]);
+}
+async function kalSerieFremdeTeile(all){
+  var jobs = [], gesehen = {}, seiten = {};
+  all.forEach(function(e){
+    if(!e.serie || e.createdBy !== state.user.uid || !Array.isArray(e.seiten)) return;
+    e.seiten.forEach(function(k){
+      if(k === state.klasse || gesehen[e.serie+'|'+k]) return;
+      gesehen[e.serie+'|'+k] = true; seiten[k] = true;
+      jobs.push(getDocs(query(kcolFor(k, 'calendarEntries'), where('serie','==',e.serie))).then(function(snap){
+        var out = [];
+        snap.forEach(function(d){ if(d.data().createdBy === state.user.uid) out.push(Object.assign({id:d.id}, d.data(), {quelle:k})); });
+        return out;
+      }));
+    });
+  });
+  if(!jobs.length) return [];
+  await Promise.all(Object.keys(seiten).map(async function(k){
+    var c = kalRosterFremd[k];
+    if(!c || Date.now() - c.at > 5*60*1000) kalRosterFremd[k] = {at:Date.now(), list:await ladeStudentRoster(k)};
+  }));
+  return [].concat.apply([], await Promise.all(jobs));
+}
+async function kalSerieBuendeln(all){
+  if(!all.some(function(e){ return e.serie; })) return all;
+  var fremd = [];
+  if(!isLeitung()){ try{ fremd = await kalSerieFremdeTeile(all); }catch(err){ console.error('Serie: andere Klassen nicht lesbar', err); } }
+  var gruppen = {};
+  all.concat(fremd).forEach(function(e){ if(e.serie){ var k = kalSerieKey(e); (gruppen[k] = gruppen[k] || []).push(e); } });
+  var fertig = {};
+  return all.map(function(e){
+    if(!e.serie) return e;
+    var k = kalSerieKey(e), teile = gruppen[k];
+    if(teile.length < 2) return e;
+    if(fertig[k]) return null;
+    fertig[k] = true;
+    var hier = teile.filter(function(x){ return !x.quelle; });
+    var haupt = hier.filter(function(x){ return !x.gruppeId; })[0] || hier[0];
+    return Object.assign({}, haupt, {teile:teile});
+  }).filter(Boolean);
+}
+function kalTeile(e){ return e.teile || [e]; }
+function kalTeilRoster(teil, roster){
+  var list = teil.quelle ? (kalRosterFremd[teil.quelle] || {}).list : roster;
+  return rosterFuerEintrag(list || [], teil);
+}
+// Teile samt kurzem Namen, alphabetisch: «E3a» statt «M&I E3a», solange das eindeutig ist.
+function kalTeileBenannt(e, roster){
+  var l = kalTeile(e).map(function(teil){
+    var lang = teil.gruppeId ? (teil.gruppeName || 'Gruppe') : klasseLabel(teil.quelle || state.klasse), kurz = lang;
+    if(teil.gruppeId){
+      var kl = {}; kalTeilRoster(teil, roster).forEach(function(s){ if(s.klasse) kl[s.klasse] = true; });
+      var ks = Object.keys(kl);
+      if(ks.length === 1 && lang.split(/[^0-9A-Za-zÀ-ÿ]+/).indexOf(ks[0]) >= 0) kurz = ks[0];
+    }
+    return {teil:teil, lang:lang, kurz:kurz};
+  });
+  var zahl = {}; l.forEach(function(x){ zahl[x.kurz] = (zahl[x.kurz] || 0) + 1; });
+  l.forEach(function(x){ x.name = zahl[x.kurz] > 1 ? x.lang : x.kurz; });
+  return l.sort(function(a, b){ return a.name.localeCompare(b.name, 'de', {numeric:true}); });
 }
 
 /* ===================== EIGENES ABHAKEN VON KALENDEREINTRÄGEN =====================
@@ -1161,7 +1231,8 @@ function calendarEntryLineHtml(e, isTeacher, roster){
   html += '<div class="cal-entry-date">'+fmtDueDate(e.dueDate)+'<span class="cal-entry-weekday">'+esc(weekdayLabel(e.dueDate))+'</span></div>';
   html += '<div class="cal-entry-body">';
   html += '<div class="cal-entry-title"><span class="cal-entry-type">'+calTypIcon(meta, 26)+' '+esc(meta.label)+'</span>'+(s?' · '+esc(s.name):'')+
-    (e.gruppeName ? ' <span class="cal-gruppe-tag" title="Nur für diese Gruppe">👥 '+esc(e.gruppeName)+'</span>' : '')+
+    (e.teile ? kalTeileBenannt(e, roster).map(function(x){ return ' <span class="cal-gruppe-tag" title="'+esc(x.lang)+'">👥 '+esc(x.name)+'</span>'; }).join('')
+     : e.gruppeName ? ' <span class="cal-gruppe-tag" title="Nur für diese Gruppe">👥 '+esc(e.gruppeName)+'</span>' : '')+
     (e.quelle ? ' <span class="cal-gruppe-tag">'+esc(klasseInfo(e.quelle).lp)+'</span>' : '')+
     (e.private ? ' <span class="cal-private-tag" title="Diesen Eintrag siehst nur du">🔒 nur für dich</span>' : '')+
     (isTeacher && e.verborgen ? ' <span class="cal-verborgen-tag" title="Schüler:innen sehen diesen Eintrag noch nicht">🙈 VERBORGEN – Schüler:innen sehen das noch nicht</span>' : '')+
@@ -1222,13 +1293,14 @@ function calendarEntryLineHtml(e, isTeacher, roster){
 // merge, weil merge:true ein leeres Objekt niemals über bestehende Schlüssel
 // mergen würde - siehe Firebase.md/Chunking-Hinweis oben zu diesem Bug).
 function uiReactivateEntry(entry, onDone){
+  var teile = kalTeile(entry), abgehakt = teile.reduce(function(n, x){ return n + abgegebenAnzahl(x); }, 0);
   openModal(
     '<h3>Reaktivieren: '+esc(entry.title)+'</h3>'+
     '<p>Setzt ein neues Datum für diesen Eintrag.</p>'+
     '<label class="modal-label">Neues Datum</label><input type="date" id="reactivateDate" value="'+esc(addDaysStr(1))+'">'+
     (hasSubmissionChecklist(entry.type)
-      ? '<label class="modal-label" style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;"><input type="checkbox" id="reactivateNurOffen"'+(abgegebenAnzahl(entry) ? ' checked' : '')+' style="width:auto;margin-top:3px;">'+
-        '<span>⏰ Verlängern: nur noch für die sichtbar, die noch nicht abgegeben haben ('+abgegebenAnzahl(entry)+' abgehakt). Die Abgabe-Checkliste bleibt. Ohne Häkchen: Checkliste zurücksetzen, alle sehen den Eintrag wieder.</span></label>'
+      ? '<label class="modal-label" style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;"><input type="checkbox" id="reactivateNurOffen"'+(abgehakt ? ' checked' : '')+' style="width:auto;margin-top:3px;">'+
+        '<span>⏰ Verlängern: nur noch für die sichtbar, die noch nicht abgegeben haben ('+abgehakt+' abgehakt). Die Abgabe-Checkliste bleibt. Ohne Häkchen: Checkliste zurücksetzen, alle sehen den Eintrag wieder.</span></label>'
       : '')+
     '<div class="login-err" id="reactivateErr"></div>'+
     '<div class="modal-actions">'+
@@ -1252,7 +1324,9 @@ function uiReactivateEntry(entry, onDone){
         if(nurOffen) updates.nurOffen = true;
         else { updates.submitted = {}; updates.nurOffen = deleteField(); }
       }
-      await updateDoc(kdoc('calendarEntries', entry.id), updates);
+      var rb = writeBatch(db);
+      teile.forEach(function(x){ rb.update(calendarEntryRef(x), updates); });
+      await rb.commit();
       entry.dueDate = newDate;
       if(hasSubmissionChecklist(entry.type)){
         if(nurOffen) entry.nurOffen = true;
@@ -1279,12 +1353,17 @@ function uiCalendarEntryForm(existing, onSaved){
     }).join('');
 
   var isPrivate = existing ? !!existing.private : state.profile.role !== 'teacher';
+  var serie = existing && existing.teile ? kalTeileBenannt(existing, rosterCache.klasse === state.klasse ? rosterCache.list : null) : null;   // ein Eintrag für mehrere Klassen/Gruppen
+  var schonAbgehakt = existing ? kalTeile(existing).reduce(function(n, x){ return n + abgegebenAnzahl(x); }, 0) : 0;
   openModal(
     '<h3>'+(existing ? 'Eintrag bearbeiten' : (isPrivate ? 'Eigener Eintrag' : 'Neuer Kalender-Eintrag'))+'</h3>'+
     (isPrivate ? '<p>🔒 Diesen Eintrag siehst nur du.</p>' : '')+
     '<label class="modal-label">Art</label><select id="calType">'+typeOptions+'</select>'+
     '<label class="modal-label">Fach</label><select id="calSubject">'+subjectOptions+'</select>'+
-    (isPrivate ? '' : '<label class="modal-label">Für</label><select id="calFuer"></select><div class="cal-fuer-hint" id="calFuerHint"></div>')+
+    (serie ? '<label class="modal-label">Änderung gilt für</label><div style="display:flex;flex-wrap:wrap;gap:4px 12px;">'+
+        serie.map(function(x, i){ return '<label class="lp-check" style="margin:0;" title="'+esc(x.lang)+'"><input type="checkbox" data-steil="'+i+'" checked> <span>'+esc(x.name)+'</span></label>'; }).join('')+
+        '</div><div class="cal-fuer-hint">Häkchen weg = bleibt, wie es ist (z. B. anderes Datum für eine Klasse). Sie erscheint dann als eigener Eintrag.</div>'
+      : isPrivate ? '' : '<label class="modal-label">Für</label><select id="calFuer"></select><div class="cal-fuer-hint" id="calFuerHint"></div>')+
     (isPrivate || existing ? '' : '<div id="calWeitereWrap" style="margin:6px 0;"><label class="modal-label">Zusätzlich auch für (andere Klassen, eigene Gruppen)</label><div id="calWeitere" style="display:flex;flex-wrap:wrap;gap:4px 12px;">'+
       KLASSEN.filter(function(k){ return k.art === 'klasse' && k.id !== state.klasse; }).map(function(k){ return '<label class="lp-check" style="margin:0;"><input type="checkbox" data-wk="'+esc(k.id)+'"> <span>'+esc(k.id)+'</span></label>'; }).join('')+'</div></div>')+
     '<label class="modal-label">Titel</label><input type="text" id="calTitle" maxlength="120" value="'+esc(existing?existing.title:'')+'" placeholder="z.B. Seite 42, Aufgabe 3–5">'+
@@ -1292,7 +1371,7 @@ function uiCalendarEntryForm(existing, onSaved){
     '<div id="calWoWrap" hidden><label class="modal-label">Wo wird die Prüfung geschrieben?</label><select id="calWo"></select><div class="cal-fuer-hint" id="calWoHint"></div></div>'+
     (existing && !isPrivate && hasSubmissionChecklist(existing.type)
       ? '<label class="modal-label" id="calNurOffenWrap" style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;"><input type="checkbox" id="calNurOffen"'+(existing.nurOffen ? ' checked' : '')+' style="width:auto;margin-top:3px;">'+
-        '<span>⏰ Verlängert: nur noch für die sichtbar, die in der Abgabe-Checkliste noch nicht abgehakt sind ('+abgegebenAnzahl(existing)+' abgehakt)</span></label>'
+        '<span>⏰ Verlängert: nur noch für die sichtbar, die in der Abgabe-Checkliste noch nicht abgehakt sind ('+schonAbgehakt+' abgehakt)</span></label>'
       : '')+
     (isPrivate ? '' : '<label class="modal-label" style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;"><input type="checkbox" id="calVerborgen"'+(existing && existing.verborgen ? ' checked' : '')+' style="width:auto;margin-top:3px;"><span>🙈 Für Schüler:innen verbergen (später per Knopfdruck freigeben)</span></label>')+
     '<label class="modal-label">Details (optional)</label><textarea id="calDesc" rows="3" maxlength="500" placeholder="Weitere Angaben …">'+esc(existing?existing.description||'':'')+'</textarea>'+
@@ -1310,7 +1389,7 @@ function uiCalendarEntryForm(existing, onSaved){
   var nurOffenEl = document.getElementById('calNurOffen');
   if(nurOffenEl){
     document.getElementById('calDate').addEventListener('change', function(){
-      if(this.value && this.value > existing.dueDate && abgegebenAnzahl(existing)) nurOffenEl.checked = true;
+      if(this.value && this.value > existing.dueDate && schonAbgehakt) nurOffenEl.checked = true;
     });
   }
   titleEl.focus();
@@ -1493,18 +1572,33 @@ function uiCalendarEntryForm(existing, onSaved){
       }
       if(!existing) lsSet(fuerKey(), gid);
     }
+    var serieZiele = serie ? serie.filter(function(x, i){ var c = document.querySelector('[data-steil="'+i+'"]'); return c && c.checked; }) : null;
+    if(serieZiele && !serieZiele.length){ errEl.textContent='Bitte mindestens eine Klasse ankreuzen.'; errEl.classList.add('show'); return; }
     async function speichern(){
       var auchFuer = '';
       try{
-        if(existing){
+        if(serieZiele){
+          var sb = writeBatch(db);
+          serieZiele.forEach(function(x){ sb.set(calendarEntryRef(x.teil), data, {merge:true}); });
+          await sb.commit();
+        } else if(existing){
           await setDoc(calendarEntryRef(existing), data, {merge:true});
         } else {
           data.createdAt = serverTimestamp();
           data.createdBy = state.user.uid;
           var newId = (isPrivate ? 'mine_' : 'cal_')+Date.now()+'_'+Math.random().toString(36).slice(2,8);
-          await setDoc(isPrivate ? doc(eigeneEintraegeCol(), newId) : kdoc('calendarEntries', newId), data);
-          // Mehrere Klassen gleichzeitig: dieselbe Kopie in jeder angehakten Klasse (nur bei «Ganze Klasse»).
+          // Mehrere Klassen/Gruppen gleichzeitig: pro Ziel eine Kopie, verbunden über serie/seiten (eine Karte, siehe 🔗 SERIE).
           var gewaehlt = isPrivate ? [] : Array.prototype.slice.call(document.querySelectorAll('[data-wk],[data-wg]')).filter(function(c){ return c.checked; });
+          if(gewaehlt.length){
+            data.serie = newId;
+            data.seiten = [state.klasse];
+            gewaehlt.forEach(function(c){
+              var gz = meineGruppen.filter(function(g){ return g.id === c.getAttribute('data-wg'); })[0];
+              var seite = c.getAttribute('data-wk') || (gz ? gz.ownerKlasse || state.profile.klasse || state.klasse : '');
+              if(seite && data.seiten.indexOf(seite) < 0) data.seiten.push(seite);
+            });
+          }
+          await setDoc(isPrivate ? doc(eigeneEintraegeCol(), newId) : kdoc('calendarEntries', newId), data);
           var weitere = [];
           for(var wi = 0; wi < gewaehlt.length; wi++){
             var cb = gewaehlt[wi], kopie = Object.assign({}, data), gid2 = cb.getAttribute('data-wg');
@@ -1570,17 +1664,19 @@ function loadStudentRoster(force){
   if(force || !rosterCache.promise || rosterCache.klasse !== state.klasse || Date.now() - rosterCache.at > 5*60*1000){
     var p = ladeStudentRoster();
     p.then(i18nNamenMerken, function(){});
-    rosterCache = { klasse:state.klasse, at:Date.now(), promise:p };
+    rosterCache = { klasse:state.klasse, at:Date.now(), promise:p, list:null };
+    p.then(function(list){ if(rosterCache.promise === p) rosterCache.list = list; }, function(){});
     p.catch(function(){ if(rosterCache.promise === p) rosterCache.promise = null; });
   }
   return rosterCache.promise.then(function(list){ return list.map(function(s){ return Object.assign({}, s); }); });
 }
 function rosterCacheLeeren(){ rosterCache.promise = null; }
 
-async function ladeStudentRoster(){
+async function ladeStudentRoster(klasse){
+  klasse = klasse || state.klasse;
   // Nur die offene Klasse; die Rolle wird hier gefiltert statt in der Abfrage
   // (zwei where() hätten einen zusammengesetzten Index gebraucht).
-  var stuSnap = await getDocs(query(collection(db,'students'), where('klasse','==',state.klasse)));
+  var stuSnap = await getDocs(query(collection(db,'students'), where('klasse','==',klasse)));
   var students = [];
   // Der generische Demo-/Test-Account "schueler" ist kein echter Schüler und
   // soll nirgends mitgezählt werden (Abgabe-Checkliste, Lernstand-Übersicht etc.).
@@ -1594,7 +1690,7 @@ async function ladeStudentRoster(){
   if(state.profile.role === 'teacher'){
     var da = {};
     students.forEach(function(s){ da[s.uid] = true; });
-    try{ students = students.concat(await gruppenGaeste(state.klasse, da)); }
+    try{ students = students.concat(await gruppenGaeste(klasse, da)); }
     catch(err){ console.error('Gruppen-Gäste nicht ladbar', err); }
   }
   students.sort(function(a,b){ return (a.displayName||'').localeCompare(b.displayName||'', 'de'); });
@@ -2688,93 +2784,112 @@ function renderGruppenFach(){
 // submitted.{uid}=true/false, per updateDoc mit Dot-Notation - das ändert
 // gezielt nur das eine Feld des verschachtelten Objekts, ohne die Abgaben
 // anderer Schüler:innen zu überschreiben.
+function submittedZahl(teil, roster){
+  var l = kalTeilRoster(teil, roster);
+  return { done:l.filter(function(s){ return teil.submitted && teil.submitted[s.uid]; }).length, von:l.length };
+}
 function submittedCountLabel(entry, roster){
-  roster = rosterFuerEintrag(roster, entry);
-  if(!roster || !roster.length) return '';
-  var done = roster.filter(function(s){ return entry.submitted && entry.submitted[s.uid]; }).length;
-  return done+' / '+roster.length+' abgegeben';
+  var done = 0, von = 0;
+  kalTeile(entry).forEach(function(x){ var z = submittedZahl(x, roster); done += z.done; von += z.von; });
+  return von ? done+' / '+von+' abgegeben' : '';
 }
 
+// Ein Eintrag für mehrere Klassen/Gruppen (🔗 SERIE): oben ein Reiter pro Klasse, jede mit eigener Liste.
 function uiSubmissionChecklist(entry, roster, onChanged){
-  roster = rosterFuerEintrag(roster, entry);   // Gruppe bzw. Fach-Gäste nur im eigenen Fach
-  var rows = roster.map(function(stu){
-    var checked = entry.submitted && entry.submitted[stu.uid];
-    return '<label class="sub-kachel"><input type="checkbox" class="sub-check" data-uid="'+esc(stu.uid)+'"'+(checked?' checked':'')+'><span>'+esc(stu.displayName||stu.username)+'</span></label>';
-  }).join('');
+  var teile = kalTeileBenannt(entry, roster);
+  var aktiv = Math.max(0, teile.findIndex(function(x){ return x.teil.id === entry.id && !x.teil.quelle; }));
   openModal(
     '<h3>Abgegeben: '+esc(entry.title)+'</h3>'+
-    (roster.length ? '<div class="submission-toolbar"><button class="btn btn-ghost btn-sm" id="subSelectAllBtn" type="button">☑ Alle auswählen</button><button class="btn btn-ghost btn-sm" id="subDeselectAllBtn" type="button">☐ Alle abwählen</button></div>' : '')+
-    '<div class="submission-list sub-kacheln">'+(rows || '<div class="empty-state">Keine Schüler:innen gefunden.</div>')+'</div>'+
+    (teile.length > 1 ? '<div class="stp-tabs sub-tabs" role="tablist" aria-label="Klasse">'+teile.map(function(x, i){
+      return '<button class="stp-tab" type="button" role="tab" data-subtab="'+i+'" title="'+esc(x.lang)+'"></button>';
+    }).join('')+'</div>' : '')+
+    '<div id="subTeil"></div>'+
     '<div class="modal-actions"><button class="btn btn-primary btn-sm" id="modalOk" type="button">Fertig</button></div>',
     'modal-wide'
   );
-  Array.prototype.forEach.call(document.querySelectorAll('.sub-check'), function(cb){
-    cb.addEventListener('change', async function(){
-      var uid = cb.getAttribute('data-uid');
-      var val = cb.checked;
-      try{
-        await updateDoc(kdoc('calendarEntries', entry.id), 'submitted.'+uid, val);
-        entry.submitted = entry.submitted || {};
-        entry.submitted[uid] = val;
-        onChanged();
-      }catch(err){
-        console.error(err);
-        cb.checked = !val;
-        toast('Konnte nicht gespeichert werden.');
-      }
-    });
-  });
-  var selectAllBtn = document.getElementById('subSelectAllBtn');
-  if(selectAllBtn){
-    selectAllBtn.addEventListener('click', async function(){
-      var unchecked = Array.prototype.slice.call(document.querySelectorAll('.sub-check')).filter(function(cb){ return !cb.checked; });
-      if(!unchecked.length) return;
-      selectAllBtn.disabled = true;
-      try{
-        var batch = writeBatch(db);
-        unchecked.forEach(function(cb){
-          batch.update(kdoc('calendarEntries', entry.id), 'submitted.'+cb.getAttribute('data-uid'), true);
-        });
-        await batch.commit();
-        entry.submitted = entry.submitted || {};
-        unchecked.forEach(function(cb){
-          cb.checked = true;
-          entry.submitted[cb.getAttribute('data-uid')] = true;
-        });
-        onChanged();
-      }catch(err){
-        console.error(err);
-        toast('Konnte nicht gespeichert werden.');
-      }
-      selectAllBtn.disabled = false;
+  var host = document.getElementById('subTeil');
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-subtab]'));
+  function zeichneTabs(){
+    tabs.forEach(function(b, i){
+      var z = submittedZahl(teile[i].teil, roster);
+      b.innerHTML = esc(teile[i].name)+' <small>'+z.done+'/'+z.von+'</small>';
+      b.classList.toggle('on', i === aktiv);
+      b.setAttribute('aria-selected', i === aktiv ? 'true' : 'false');
     });
   }
-  var deselectAllBtn = document.getElementById('subDeselectAllBtn');
-  if(deselectAllBtn){
-    deselectAllBtn.addEventListener('click', async function(){
-      var checked = Array.prototype.slice.call(document.querySelectorAll('.sub-check')).filter(function(cb){ return cb.checked; });
-      if(!checked.length) return;
-      deselectAllBtn.disabled = true;
-      try{
-        var batch = writeBatch(db);
-        checked.forEach(function(cb){
-          batch.update(kdoc('calendarEntries', entry.id), 'submitted.'+cb.getAttribute('data-uid'), false);
-        });
-        await batch.commit();
-        entry.submitted = entry.submitted || {};
-        checked.forEach(function(cb){
-          cb.checked = false;
-          entry.submitted[cb.getAttribute('data-uid')] = false;
-        });
-        onChanged();
-      }catch(err){
-        console.error(err);
-        toast('Konnte nicht gespeichert werden.');
-      }
-      deselectAllBtn.disabled = false;
-    });
+  function geaendert(){ zeichneTabs(); onChanged(); }
+  async function alleSetzen(btn, teil, wert){
+    var boxen = Array.prototype.slice.call(host.querySelectorAll('.sub-check')).filter(function(cb){ return cb.checked !== wert; });
+    if(!boxen.length) return;
+    btn.disabled = true;
+    try{
+      var batch = writeBatch(db);
+      boxen.forEach(function(cb){ batch.update(calendarEntryRef(teil), 'submitted.'+cb.getAttribute('data-uid'), wert); });
+      await batch.commit();
+      teil.submitted = teil.submitted || {};
+      boxen.forEach(function(cb){ cb.checked = wert; teil.submitted[cb.getAttribute('data-uid')] = wert; });
+      geaendert();
+    }catch(err){
+      console.error(err);
+      toast('Konnte nicht gespeichert werden.');
+    }
+    btn.disabled = false;
   }
+  function zeichne(){
+    var x = teile[aktiv], teil = x.teil, liste = kalTeilRoster(teil, roster);   // Gruppe bzw. Fach-Gäste nur im eigenen Fach
+    zeichneTabs();
+    host.innerHTML =
+      (liste.length ? '<div class="submission-toolbar"><button class="btn btn-ghost btn-sm" id="subSelectAllBtn" type="button">☑ Alle auswählen</button><button class="btn btn-ghost btn-sm" id="subDeselectAllBtn" type="button">☐ Alle abwählen</button></div>' : '')+
+      '<div class="submission-list sub-kacheln">'+(liste.map(function(stu){
+        var name = stu.displayName || stu.username, anhang = ' ('+stu.klasse+')';
+        if(teile.length > 1 && x.name === stu.klasse && name.slice(-anhang.length) === anhang) name = name.slice(0, -anhang.length);   // Klasse steht schon im Reiter
+        return '<label class="sub-kachel"><input type="checkbox" class="sub-check" data-uid="'+esc(stu.uid)+'"'+(teil.submitted && teil.submitted[stu.uid] ? ' checked' : '')+'><span>'+esc(name)+'</span></label>';
+      }).join('') || '<div class="empty-state">Keine Schüler:innen gefunden.</div>')+'</div>';
+    Array.prototype.forEach.call(host.querySelectorAll('.sub-check'), function(cb){
+      cb.addEventListener('change', async function(){
+        var uid = cb.getAttribute('data-uid');
+        var val = cb.checked;
+        try{
+          await updateDoc(calendarEntryRef(teil), 'submitted.'+uid, val);
+          teil.submitted = teil.submitted || {};
+          teil.submitted[uid] = val;
+          geaendert();
+        }catch(err){
+          console.error(err);
+          cb.checked = !val;
+          toast('Konnte nicht gespeichert werden.');
+        }
+      });
+    });
+    var alleAn = document.getElementById('subSelectAllBtn'), alleAus = document.getElementById('subDeselectAllBtn');
+    if(alleAn) alleAn.addEventListener('click', function(){ alleSetzen(alleAn, teil, true); });
+    if(alleAus) alleAus.addEventListener('click', function(){ alleSetzen(alleAus, teil, false); });
+  }
+  tabs.forEach(function(b, i){ b.addEventListener('click', function(){ aktiv = i; zeichne(); }); });
+  zeichne();
   document.getElementById('modalOk').addEventListener('click', closeModal);
+}
+
+// Löschen eines Eintrags für mehrere Klassen: ankreuzen, wo er weg soll.
+function uiSerieLoeschen(entry, roster, onChanged){
+  var teile = kalTeileBenannt(entry, roster);
+  openModal('<h3>Eintrag löschen?</h3><p>«'+esc(entry.title)+'» – bei welchen Klassen? Das kann nicht rückgängig gemacht werden.</p>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;">'+teile.map(function(x, i){
+      return '<label class="lp-check" style="margin:0;" title="'+esc(x.lang)+'"><input type="checkbox" data-sdel="'+i+'" checked> <span>'+esc(x.name)+'</span></label>';
+    }).join('')+'</div>'+
+    '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button>'+
+    '<button class="btn btn-primary btn-sm" id="modalOk" type="button">Löschen</button></div>');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('modalOk').addEventListener('click', async function(){
+    var weg = teile.filter(function(x, i){ return document.querySelector('[data-sdel="'+i+'"]').checked; });
+    if(!weg.length){ toast('Keine Klasse angekreuzt.'); return; }
+    try{
+      var b = writeBatch(db);
+      weg.forEach(function(x){ b.delete(calendarEntryRef(x.teil)); });
+      await b.commit();
+      closeModal(); toast('Gelöscht.'); onChanged();
+    }catch(err){ console.error(err); toast('Löschen fehlgeschlagen.'); }
+  });
 }
 
 function wireCalendarResourceLinks(container){
@@ -2943,7 +3058,9 @@ function wireCalendarEntryActions(container, entries, isTeacher, onChanged, rost
       if(!entry) return;
       var verbergen = btn.classList.contains('cal-verbergen-btn');
       try{
-        await updateDoc(calendarEntryRef(entry), {verborgen: verbergen ? true : deleteField()});
+        var vb = writeBatch(db);
+        kalTeile(entry).forEach(function(x){ vb.update(calendarEntryRef(x), {verborgen: verbergen ? true : deleteField()}); });
+        await vb.commit();
         toast(verbergen ? 'Für Schüler:innen verborgen.' : 'Für Schüler:innen freigegeben.');
         onChanged();
       }catch(err){ console.error(err); toast('Konnte nicht geändert werden.'); }
@@ -2953,6 +3070,7 @@ function wireCalendarEntryActions(container, entries, isTeacher, onChanged, rost
     btn.addEventListener('click', function(){
       var entry = entries.find(function(e){ return e.id===btn.getAttribute('data-id'); });
       if(!entry) return;
+      if(entry.teile){ uiSerieLoeschen(entry, roster, onChanged); return; }
       uiConfirm('Eintrag löschen?', 'Das kann nicht rückgängig gemacht werden.', 'Löschen', async function(){
         try{ await deleteDoc(calendarEntryRef(entry)); toast('Gelöscht.'); onChanged(); }
         catch(err){ console.error(err); toast('Löschen fehlgeschlagen.'); }
