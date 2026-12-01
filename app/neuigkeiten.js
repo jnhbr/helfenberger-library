@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-01-kalender-mehrere-gruppen-lp', datum:'2026-12-01', fuer:'lehrer', text:'📅 Kalender, «Zusätzlich auch für»: Ein Eintrag für mehrere eigene Gruppen erscheint jetzt bei allen. Bisher blieb nur die zuletzt angehakte Gruppe übrig, und auch der Eintrag der ganzen Klasse ging verloren. Schau bitte nach, ob bei dir ein Eintrag fehlt.'},
   {id:'2026-12-01-lernphase-einpassen-lp', datum:'2026-12-01', fuer:'lehrer', text:'📚 Lernphase im Bild-in-Bild: Alle Namen sind immer sichtbar. Spalten und Schrift passen sich der Fenstergrösse an, und der Kopf braucht nur noch eine Zeile (⇅ sortieren, ↩️ zurück, ⏹ zweimal klicken = beenden).'},
   {id:'2026-11-30-werkstatt-reset-deutsch-lp', datum:'2026-11-30', fuer:'lehrer', text:'🔁 Rechtschreib-Werkstatt: Anfragen zum Zurücksetzen gehen nur noch an die Deutschlehrperson der Schüler:in (laut Stundenplan), sonst an die Klassenlehrperson.'},
   {id:'2026-11-30-umfrage-lesbar', datum:'2026-11-30', fuer:'lehrer', text:'📊 Blitzumfrage am Beamer besser lesbar: dunkle Schrift auf weissen Karten, gelbe Balken, grössere Zahlen und Knöpfe.'},

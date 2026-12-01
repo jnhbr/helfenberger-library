@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=5ace98beec" defer></script>
+<script src="app/neuigkeiten.js?v=0dbb3b4f2f" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1494,6 +1494,7 @@ function uiCalendarEntryForm(existing, onSaved){
       if(!existing) lsSet(fuerKey(), gid);
     }
     async function speichern(){
+      var auchFuer = '';
       try{
         if(existing){
           await setDoc(calendarEntryRef(existing), data, {merge:true});
@@ -1510,7 +1511,8 @@ function uiCalendarEntryForm(existing, onSaved){
             if(gid2){
               var g2 = meineGruppen.filter(function(g){ return g.id === gid2; })[0]; if(!g2) continue;
               kopie.gruppeId = g2.id; kopie.gruppeName = g2.name; kopie.mitglieder = (g2.mitglieder || []).slice();
-              await setDoc(kdocFor(g2.ownerKlasse || state.profile.klasse || state.klasse, 'calendarEntries', newId), kopie);
+              // Eigene ID pro Gruppe: mehrere Gruppen liegen auf derselben Seite (ownerKlasse) und überschrieben sich sonst gegenseitig (01.12.2026).
+              await setDoc(kdocFor(g2.ownerKlasse || state.profile.klasse || state.klasse, 'calendarEntries', newId+'_g'+wi), kopie);
               weitere.push('👥 '+g2.name);
             } else {
               delete kopie.gruppeId; delete kopie.gruppeName; delete kopie.mitglieder;
@@ -1518,10 +1520,10 @@ function uiCalendarEntryForm(existing, onSaved){
               weitere.push(cb.getAttribute('data-wk'));
             }
           }
-          if(weitere.length) toast('Eintrag auch für '+weitere.join(', ')+' hinzugefügt.');
+          if(weitere.length) auchFuer = 'Eintrag auch für '+weitere.join(', ')+' hinzugefügt.';
         }
         closeModal();
-        if(!(!existing && document.querySelector('[data-wk]:checked'))) toast(existing ? 'Eintrag aktualisiert.' : 'Eintrag hinzugefügt.');
+        toast(existing ? 'Eintrag aktualisiert.' : auchFuer || 'Eintrag hinzugefügt.');
         onSaved();
       }catch(err){
         console.error(err);
