@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=ecd34635ef" defer></script>
+<script src="app/neuigkeiten.js?v=5f3ff1ebe4" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -5356,7 +5356,13 @@ function toast(msg, art){
 }
 if(typeof IS_TEST_SITE !== 'undefined' && IS_TEST_SITE) window.hlToast = toast;   // nur Testseite: zum Ausprobieren in der Konsole
 
-function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// Adressen aus gespeicherten Links: nur Webadressen, Mail, Telefon und eigene Seiten (relativ), kein «javascript:» o. Ä.
+function linkOk(u){
+  u = String(u || '').replace(/[\u0000-\u0020]+/g, '');
+  var m = /^([a-z][a-z0-9+.-]*):/i.exec(u);
+  return !m || /^(https?|mailto|tel)$/i.test(m[1]) ? u : 'about:blank';
+}
 /* 🖨️ Ausdrucke ohne die Kopf-/Fusszeilen des Browsers (Datum, Seitentitel, Adresse, Seitenzahl): Besetzt eine Seite alle
    sechs Rand-Felder selbst (hier: leer), lässt Chrome/Edge die eigenen weg; die Seitenränder bleiben. Gehört in JEDES
    Druck-CSS der Library (@page{…}). Safari und Firefox kennen das nicht – dort bleibt es bei der Einstellung im Druckdialog. */
@@ -6483,7 +6489,7 @@ function goResource(res){
   if(res.kzmPruef){ kzmPruefOeffnen(res); return; }
   // 🔬 Einbettbare Links (Simulationen, Daten-Grafiken, «In der Library öffnen») laufen im Link-Viewer.
   if(simIstEinbettbar(res)){ state.route = {name:'resource', resource:Object.assign({}, res, {linkUrl:res.externalUrl, linkLabel:res.linkLabel || '🔗 Link'})}; render(); return; }
-  if(res.externalUrl){ window.open(res.externalUrl, '_blank', 'noopener'); return; }
+  if(res.externalUrl){ window.open(linkOk(res.externalUrl), '_blank', 'noopener'); return; }
   state.route = {name:'resource', resource:res}; render();
 }
 
@@ -7908,7 +7914,7 @@ function linksFuerAendern(quelle, key, fuer){
 }
 function linksZeile(l, quelle, key){
   var fuer = quelle === 'eigen' ? 'ich' : l.fuer;
-  var h = '<div class="links-zeile"><a href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.name || l.url)+
+  var h = '<div class="links-zeile"><a href="'+esc(linkOk(l.url))+'" target="_blank" rel="noopener">'+esc(l.name || l.url)+
     (linksIstLehrer() && fuer === 'alle' && !linksBearbeiten ? ' <span class="links-ext" title="Auch für Schüler:innen sichtbar">🎒</span>' : '')+' <span class="links-ext">↗</span></a>';
   if(linksBearbeiten){
     h += '<select class="links-fuer" data-q="'+quelle+'" data-k="'+esc(String(key))+'" title="Wer sieht den Link?">';
@@ -7933,7 +7939,7 @@ function renderLinksPopover(){
   h += '<div class="links-titel">🏫 Geteilt</div><div class="links-liste">';
   if(!geteilt.length) h += '<div class="push-hint">Keine geteilten Links.</div>';
   var fehlerBearb = linksFehler;
-  geteilt.forEach(function(l){ h += fehlerBearb ? '<div class="links-zeile"><a href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.name)+' <span class="links-ext">↗</span></a></div>' : linksZeile(l, 'geteilt', l.id); });
+  geteilt.forEach(function(l){ h += fehlerBearb ? '<div class="links-zeile"><a href="'+esc(linkOk(l.url))+'" target="_blank" rel="noopener">'+esc(l.name)+' <span class="links-ext">↗</span></a></div>' : linksZeile(l, 'geteilt', l.id); });
   h += '</div>';
   if(linksFehler) h += '<div class="push-hint">Geteilte Links können gerade nicht geladen werden.</div>';
   h += '<div class="links-titel">👤 Meine</div><div class="links-liste">';
@@ -9592,94 +9598,18 @@ function paintSettingsAbgleich(force){
 }
 
 /* ===================== TESTSEITE: SOFORT LIVE =====================
-   Nur auf der Testseite (IS_TEST_SITE) für die Lehrperson. Startet im Live-Repo
-   den Workflow "Testseite live schalten" sofort, ohne auf «Prüfen» zu warten
-   (sonst geht ein Stand ca. 15 Min. nach grünem «Prüfen» von selbst live).
-   Braucht einen fein begrenzten GitHub-Token (nur Repo helfenberger-library,
-   nur "Actions: Read and write"), der nur in diesem Browser liegt - nie im Code.
-   Key bewusst ohne hl_-Präfix (gehört der Shell-Logik nicht). */
+   Nur auf der Testseite (IS_TEST_SITE) für die Lehrperson. Öffnet bei GitHub den
+   Workflow "Testseite live schalten" (dort «Run workflow»), ohne auf «Prüfen» zu
+   warten (sonst geht ein Stand ca. 15 Min. nach grünem «Prüfen» von selbst live).
+   Seit 01.12.2026 ohne GitHub-Token im Browser: ein früher gespeicherter wird entfernt. */
 
-const GO_LIVE_TOKEN_KEY = 'libtest_ghToken';
-const GO_LIVE_DISPATCH_URL = 'https://api.github.com/repos/jnhbr/helfenberger-library/actions/workflows/nightly-release.yml/dispatches';
-
-function goLiveToken(){
-  try{ return localStorage.getItem(GO_LIVE_TOKEN_KEY) || ''; }catch(e){ return ''; }
-}
+try{ localStorage.removeItem('libtest_ghToken'); }catch(e){}
+const GO_LIVE_URL = 'https://github.com/jnhbr/helfenberger-library/actions/workflows/nightly-release.yml';
 
 function confirmGoLive(){
-  if(!goLiveToken()){ askGoLiveToken(); return; }
   uiConfirm('🚀 Jetzt live schalten?',
-    'Der zuletzt gepushte Stand der Testseite wird sofort auf die Live-Seite übernommen – ohne auf «Prüfen» zu warten. (Von selbst geht er ca. 15 Minuten nach grünem «Prüfen» live.) Nach ca. 1–2 Minuten sehen ihn die Schüler:innen: Offene Library-Tabs zeigen «🔄 Neue Version».',
-    'Live schalten', runGoLive);
-}
-
-function askGoLiveToken(message){
-  openModal(
-    '<h3>🔑 GitHub-Zugang für „Jetzt live"</h3>'+
-    (message ? '<p><b>'+esc(message)+'</b></p>' : '')+
-    '<p>Einmalig nötig, wird nur in diesem Browser gespeichert. So erstellst du ihn:</p>'+
-    '<ol style="margin:0 0 12px 18px;padding:0;line-height:1.5">'+
-      '<li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Neuen fein begrenzten Token erstellen</a> (Name z. B. „Library live schalten", Ablauf nach Wunsch)</li>'+
-      '<li><i>Repository access</i>: <b>Only select repositories</b> → <b>helfenberger-library</b></li>'+
-      '<li><i>Permissions → Actions</i>: <b>Read and write</b> (sonst nichts)</li>'+
-      '<li>Token kopieren und hier einfügen</li>'+
-    '</ol>'+
-    '<input type="password" id="goLiveTokenInput" autocomplete="off" placeholder="github_pat_…">'+
-    '<div class="modal-actions">'+
-      '<button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button>'+
-      '<button class="btn btn-primary btn-sm" id="modalOk" type="button">Speichern & live schalten</button>'+
-    '</div>'
-  );
-  var input = document.getElementById('goLiveTokenInput');
-  input.focus();
-  function submit(){
-    var v = input.value.trim();
-    if(!v){ input.focus(); return; }
-    try{ localStorage.setItem(GO_LIVE_TOKEN_KEY, v); }catch(e){}
-    closeModal();
-    runGoLive();
-  }
-  document.getElementById('modalOk').addEventListener('click', submit);
-  document.getElementById('modalCancel').addEventListener('click', closeModal);
-  input.addEventListener('keydown', function(e){ if(e.key === 'Enter') submit(); });
-}
-
-async function runGoLive(){
-  var token = goLiveToken();
-  if(!token){ askGoLiveToken(); return; }
-  var btn = document.getElementById('goLiveBtn');
-  if(btn) btn.disabled = true;
-  try{
-    var res = await fetch(GO_LIVE_DISPATCH_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      },
-      body: JSON.stringify({ref: 'main'})
-    });
-    if(res.status === 204){
-      toast('🚀 Freigabe gestartet — in ca. 1–2 Minuten ist die Live-Seite aktuell.');
-    } else if(res.status === 401 || res.status === 403 || res.status === 404){
-      var ghMsg = '';
-      try{ ghMsg = (await res.json()).message || ''; }catch(e){}
-      try{ localStorage.removeItem(GO_LIVE_TOKEN_KEY); }catch(e){}
-      var hint = res.status === 403
-        ? 'Der Token hat nicht genug Rechte — unter Permissions muss bei „Actions" „Read and write" stehen (nicht Read-only).'
-        : res.status === 404
-          ? 'Der Token hat keinen Zugriff auf das Repo helfenberger-library (unter Repository access auswählen) oder bei „Actions" fehlt „Read and write".'
-          : 'Der Token ist ungültig oder abgelaufen — bitte neu kopieren (ganzer Wert, beginnt mit github_pat_).';
-      askGoLiveToken(hint + ' (GitHub: ' + res.status + (ghMsg ? ' – ' + ghMsg : '') + ')');
-    } else {
-      uiInfo('Live schalten fehlgeschlagen', 'GitHub antwortete mit Status ' + res.status + '. Alternativ im Live-Repo unter Actions → „Testseite live schalten" → Run workflow.');
-    }
-  }catch(err){
-    console.error(err);
-    uiInfo('Live schalten fehlgeschlagen', 'GitHub war nicht erreichbar. Bitte Internetverbindung prüfen und nochmals versuchen.');
-  }finally{
-    if(btn) btn.disabled = false;
-  }
+    'Der zuletzt gepushte Stand der Testseite wird sofort auf die Live-Seite übernommen – ohne auf «Prüfen» zu warten. (Von selbst geht er ca. 15 Minuten nach grünem «Prüfen» live.) GitHub öffnet sich in einem neuen Tab: dort «Run workflow» drücken.',
+    'GitHub öffnen', function(){ window.open(GO_LIVE_URL, '_blank', 'noopener'); });
 }
 
 /* ===================== NOTENRECHNER (Schüler:innen) =====================
@@ -16656,18 +16586,18 @@ function renderLinkResource(r){
   var html = '<div class="viewer-wrap">';
   html += '<div class="back-row"><button class="btn btn-ghost btn-sm" id="backBtn">&larr; '+esc(s ? s.name : 'Fach')+'</button></div>';
   html += '<div class="viewer-head"><h2>'+esc(r.title)+'</h2><span class="viewer-progress">'+esc(r.linkLabel || 'LMVZ')+'</span>';
-  html += '<a class="btn btn-ghost btn-sm" href="'+esc(r.linkUrl)+'" target="_blank" rel="noopener">↗ Neuer Tab</a>';
+  html += '<a class="btn btn-ghost btn-sm" href="'+esc(linkOk(r.linkUrl))+'" target="_blank" rel="noopener">↗ Neuer Tab</a>';
   html += libFensterBtnHtml('fensterBtn');
   html += '<button class="btn btn-ghost btn-sm btn-fs" id="fsBtn" type="button">'+FS_ICON_ENTER+'</button>';
   html += '</div>';
   html += '<div class="viewer-frame-wrap" id="frameWrap">';
   html += '<button class="btn-fs-overlay-exit" id="fsExitBtn" type="button" title="Vollbild verlassen" aria-label="Vollbild verlassen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v3a2 2 0 0 1-2 2H4M15 3v3a2 2 0 0 0 2 2h3M9 21v-3a2 2 0 0 0-2-2H4M15 21v-3a2 2 0 0 1 2-2h3"/></svg></button>';
-  html += '<iframe id="resourceFrame" title="'+esc(r.title)+'" src="'+esc(r.linkUrl)+'" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>';
+  html += '<iframe id="resourceFrame" title="'+esc(r.title)+'" src="'+esc(linkOk(r.linkUrl))+'" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>';
   html += '</div></div>';
   renderChrome(html);
   document.getElementById('backBtn').addEventListener('click', function(){ goSubject(r.subject, r.folderId || null); });
   wireFullscreen();
-  wireLibFensterBtn('fensterBtn', function(){ return {url: r.linkUrl}; }, r);
+  wireLibFensterBtn('fensterBtn', function(){ return {url: linkOk(r.linkUrl)}; }, r);
 }
 
 /* 📐 Figuren-Werkstatt (Klassenzimmer, nur Lehrperson): die STEM-Figures-Generatoren von

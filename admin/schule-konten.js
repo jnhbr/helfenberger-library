@@ -201,6 +201,15 @@ async function konten(file, trocken, nur) {
     const r = await upsert(s.username, s.vorname, s.neu ? s.passwort : null, { klasse: s.klasse }, profil);
     console.log((r.neu ? 'neu      ' : 'ok       ') + s.klasse + ' ' + s.username);
   }
+  // Neue Lehrer-Konten nur mit sicherem Passwort (bestehende behalten ihres, darum dort keine Prüfung).
+  for (const l of p.lehrer) {
+    const gibtEs = await auth.getUserByEmail(l.username + '@' + EMAIL_DOMAIN).then(function () { return true; },
+      function (err) { if (err.code === 'auth/user-not-found') return false; throw err; });
+    const pw = slug(l.passwort);
+    if (!gibtEs && (String(l.passwort).length < 12 || pw.indexOf(slug(l.nachname)) >= 0 || pw.indexOf(slug(l.username)) >= 0)) {
+      throw new Error('Passwort für ' + l.username + ': mindestens 12 Zeichen, ohne Name.');
+    }
+  }
   for (const l of p.lehrer) {
     const r = await upsert(l.username, l.displayName, l.passwort, { teacher: true, klasse: l.klasse },
       { displayName: l.displayName, vorname: l.vorname, role: 'teacher', klasse: l.klasse, art: l.art });

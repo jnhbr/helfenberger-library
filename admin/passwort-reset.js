@@ -4,7 +4,7 @@
  * Lehrpersonen stellen in der App (⚙️ → «🔑 Passwort zurücksetzen») eine Anfrage
  * für eine Schülerin / einen Schüler: passwortAnfragen/{id} = {uid, name,
  * klasse, vonUid, vonName, status:'offen', am}. Dieses Skript setzt für jede
- * offene Anfrage ein neues, gut lesbares Passwort (z. B. «Sonne47»), trägt es
+ * offene Anfrage ein neues, gut lesbares Passwort (z. B. «Sonne-Tiger-482»), trägt es
  * in die Anfrage ein (status 'erledigt') — die anfragende Lehrperson sieht es
  * dann in der App und gibt es weiter; mit «✓ Weitergegeben» wird die Anfrage
  * gelöscht. Jan (helfenberger) sieht in der App alle Anfragen.
@@ -19,9 +19,16 @@ const crypto = require('crypto');
 const { starten } = require('./_firebase');
 
 const WOERTER = ['Sonne', 'Wolke', 'Apfel', 'Tiger', 'Blume', 'Vogel', 'Stern', 'Berg', 'Fluss', 'Birne',
-  'Adler', 'Kiwi', 'Mond', 'Wald', 'Insel', 'Rakete', 'Pinguin', 'Kaktus', 'Zebra', 'Koala', 'Delfin', 'Palme'];
+  'Adler', 'Kiwi', 'Mond', 'Wald', 'Insel', 'Rakete', 'Pinguin', 'Kaktus', 'Zebra', 'Koala', 'Delfin', 'Palme',
+  'Anker', 'Ampel', 'Banane', 'Biber', 'Brille', 'Dachs', 'Drache', 'Ente', 'Falke', 'Feder', 'Feuer', 'Fuchs',
+  'Garten', 'Gitarre', 'Hafen', 'Hammer', 'Hase', 'Igel', 'Jacke', 'Kamel', 'Kerze', 'Komet', 'Krokus', 'Lampe',
+  'Lupe', 'Magnet', 'Melone', 'Nebel', 'Orange', 'Otter', 'Panda', 'Pirat', 'Planet', 'Regen', 'Robbe', 'Salat',
+  'Segel', 'Turm', 'Vulkan', 'Wiese', 'Wolf', 'Zirkus'];
+// Zwei verschiedene Wörter und drei Ziffern: gut lesbar, aber rund 3,6 Millionen Möglichkeiten.
 function neuesPasswort() {
-  return WOERTER[crypto.randomInt(WOERTER.length)] + String(crypto.randomInt(10, 100));
+  const a = crypto.randomInt(WOERTER.length);
+  const b = (a + 1 + crypto.randomInt(WOERTER.length - 1)) % WOERTER.length;
+  return WOERTER[a] + '-' + WOERTER[b] + '-' + crypto.randomInt(100, 1000);
 }
 
 async function main() {

@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-01-passwort-laenger-lp', datum:'2026-12-01', fuer:'lehrer', text:'🔑 Passwort zurücksetzen: Neue Passwörter sind jetzt länger (zwei Wörter und drei Ziffern).'},
   {id:'2026-12-01-pruefung-import-meldung-lp', datum:'2026-12-01', fuer:'lehrer', text:'📥 Prüfung importieren: Bei einer falschen Datei steht jetzt, was darin gefunden wurde und wo sie hingehört (z. B. Material-Paket).'},
   {id:'2026-12-01-kalender-serie-lp', datum:'2026-12-01', fuer:'lehrer', text:'📅 Ein Kalender-Eintrag für mehrere Klassen oder Gruppen ist jetzt eine einzige Karte. Im Abgabe-Fenster wechselst du oben per Reiter zwischen den Klassen. Bearbeiten, Verbergen und Löschen gelten für alle; beim Bearbeiten und Löschen kannst du einzelne Klassen abwählen.'},
   {id:'2026-12-01-kalender-mehrere-gruppen-lp', datum:'2026-12-01', fuer:'lehrer', text:'📅 Kalender, «Zusätzlich auch für»: Ein Eintrag für mehrere eigene Gruppen erscheint jetzt bei allen. Bisher blieb nur die zuletzt angehakte Gruppe übrig, und auch der Eintrag der ganzen Klasse ging verloren. Schau bitte nach, ob bei dir ein Eintrag fehlt.'},
