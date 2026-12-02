@@ -3,6 +3,8 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-02-quiz-bilder', datum:'2026-12-02', fuer:'alle', text:'🖼️ Quizze, Spiele und Karteikarten können jetzt Bilder und Grafiken haben – bei der Frage und bei den Antworten.'},
+  {id:'2026-12-02-quiz-bilder-lp', datum:'2026-12-02', fuer:'lehrer', text:'🖼️ Bilder in Quiz, Spiel-Sets und Karteikarten: im Editor pro Frage und pro Antwort ein Bild – anklicken, mit ⌘V einfügen (z. B. Screenshot) oder hineinziehen. Freiwillig.'},
   {id:'2026-12-01-passwort-laenger-lp', datum:'2026-12-01', fuer:'lehrer', text:'🔑 Passwort zurücksetzen: Neue Passwörter sind jetzt länger (zwei Wörter und drei Ziffern).'},
   {id:'2026-12-01-pruefung-import-meldung-lp', datum:'2026-12-01', fuer:'lehrer', text:'📥 Prüfung importieren: Bei einer falschen Datei steht jetzt, was darin gefunden wurde und wo sie hingehört (z. B. Material-Paket).'},
   {id:'2026-12-01-kalender-serie-lp', datum:'2026-12-01', fuer:'lehrer', text:'📅 Ein Kalender-Eintrag für mehrere Klassen oder Gruppen ist jetzt eine einzige Karte. Im Abgabe-Fenster wechselst du oben per Reiter zwischen den Klassen. Bearbeiten, Verbergen und Löschen gelten für alle; beim Bearbeiten und Löschen kannst du einzelne Klassen abwählen.'},

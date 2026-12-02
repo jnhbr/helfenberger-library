@@ -294,6 +294,18 @@ test('Energizer: Lehrperson legt eigenes Spiel an, alle Lehrpersonen lesen, Sch�
   await assertSucceeds(getDoc(doc(db.jan(), 'energizer/e1')));
   await assertFails(getDoc(doc(db.sus(), 'energizer/e1')));
 });
+// ---------- 🖼️ Bilder zu Quizfragen ----------
+const med = (von, extra) => Object.assign({ src: 'data:image/png;base64,' + 'A'.repeat(100), vonUid: von, am: serverTimestamp() }, extra || {});
+test('Medien: Lehrperson legt Bild an, Schüler:innen lesen, niemand ändert', async () => {
+  await assertSucceeds(setDoc(doc(db.lp(), 'medien/m1'), med('lp')));
+  await assertFails(setDoc(doc(db.lp(), 'medien/m2'), med('jan')));
+  await assertFails(setDoc(doc(db.lp(), 'medien/m3'), med('lp', { extra: 1 })));
+  await assertFails(setDoc(doc(db.lp(), 'medien/m4'), med('lp', { src: 'x'.repeat(950001) })));
+  await assertFails(setDoc(doc(db.sus(), 'medien/m5'), med('sus')));
+  await assertSucceeds(getDoc(doc(db.sus(), 'medien/m1')));
+  await assertFails(updateDoc(doc(db.lp(), 'medien/m1'), { src: 'data:image/png;base64,' + 'B'.repeat(100) }));
+  await assertSucceeds(deleteDoc(doc(db.lp(), 'medien/m1')));
+});
 const best = (uid, extra = {}) => ({ bereich: 'nt', bez: 'Universalindikator', anzahl: '4x', nr: 'C3900', preis: 76.4, bem: '', datum: '2026-11-03',
   lehrer: 'Test', vonUid: uid, bestellt: false, bestelltAm: '', ord: 1, ...extra });
 test('Bestellungen: Lehrpersonen tragen ein und ändern, Schüler:innen nicht', async () => {

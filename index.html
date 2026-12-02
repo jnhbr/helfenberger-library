@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=3785c6c62b">
+<link rel="stylesheet" href="app/stil.css?v=0f36456424">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=5f3ff1ebe4" defer></script>
+<script src="app/neuigkeiten.js?v=720602c63e" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -22178,11 +22178,163 @@ function loadQuizList(){
   });
 }
 
-function quizEmptyQuestion(){ return { q:'', a:['','','',''], c:0, sec:25 }; }
+/* 🖼️ Bilder und Grafiken in Quizzen, Spiel-Sets und Karteikarten (02.12.2026)
+   Kein Firebase Storage: jedes Bild ist ein eigenes Dokument medien/{id} = {src:<data-URL>, vonUid, am},
+   verkleinert auf höchstens ~640 KB. In den Fragen steht nur der Verweis «m:<id>» (img = Bild zur Frage,
+   ai = [Bild zu Antwort A … D]; Karteikarten vb/rb). Auch https-Adressen gehen. So bleiben Quiz- und
+   Karten-Dokumente klein, Kopien in andere Klassen zeigen dasselbe Bild, und in Live-Runden wandert nur
+   der Verweis – jedes Gerät holt das Bild einmal und merkt es sich. Bilder sind freiwillig. */
+var MED_CACHE = {}, MED_LADEN = {}, MED_EDITOR = null;
+function medRef(x){
+  x = typeof x === 'string' ? x.trim() : '';
+  return /^(m:[A-Za-z0-9_-]{6,40}|https:\/\/[^\s"'<>]+|data:image\/[a-z+.-]+;base64,[A-Za-z0-9+\/=]+)$/.test(x) ? x : '';
+}
+function medAi(arr, n){ var out = []; for(var i = 0; i < (n || 4); i++) out.push(medRef((arr || [])[i])); return out; }
+function medLaden(ref){
+  ref = medRef(ref);
+  if(!ref) return Promise.resolve('');
+  if(ref.indexOf('m:') !== 0) return Promise.resolve(ref);
+  if(Object.prototype.hasOwnProperty.call(MED_CACHE, ref)) return Promise.resolve(MED_CACHE[ref]);
+  if(!MED_LADEN[ref]) MED_LADEN[ref] = getDoc(doc(db, 'medien', ref.slice(2))).then(function(snap){
+    var src = snap.exists() ? String(snap.data().src || '') : '';
+    if(!/^data:image\//.test(src)) src = '';
+    MED_CACHE[ref] = src;
+    Array.prototype.forEach.call(document.querySelectorAll('img[data-med]'), function(im){
+      if(im.getAttribute('data-med') !== ref) return;
+      im.classList.remove('med-laedt');
+      if(src) im.src = src; else im.classList.add('med-fehlt');
+    });
+    return src;
+  }).catch(function(err){ delete MED_LADEN[ref]; console.warn('Bild nicht geladen', err); return ''; });
+  return MED_LADEN[ref];
+}
+function medVorladen(fragen){
+  (fragen || []).forEach(function(f){ if(!f) return; medLaden(f.img); (f.ai || []).forEach(function(r){ medLaden(r); }); });
+}
+// <img> für einen Verweis; ist das Bild noch nicht da, wird es nachgeladen und von selbst eingesetzt.
+function medImg(ref, cls){
+  ref = medRef(ref);
+  if(!ref) return '';
+  var eigen = ref.indexOf('m:') === 0, bekannt = !eigen || Object.prototype.hasOwnProperty.call(MED_CACHE, ref);
+  var src = eigen ? (MED_CACHE[ref] || '') : ref;
+  if(!bekannt) medLaden(ref);
+  return '<img class="med-img'+(cls ? ' '+cls : '')+(bekannt ? (src ? '' : ' med-fehlt') : ' med-laedt')+'" data-med="'+esc(ref)+'"'+
+    (src ? ' src="'+esc(src)+'"' : '')+' alt="Bild" draggable="false">';
+}
+// Inhalt eines Antwortfelds: Bild (falls vorhanden) und Text.
+function medOpt(text, ref){
+  var b = medImg(ref, 'med-opt-bild');
+  return b ? b + (text ? '<span class="med-opt-text">'+esc(text)+'</span>' : '') : esc(text);
+}
+function medHatOpt(text, ref){ return !!(String(text || '').trim() || medRef(ref)); }
+function medDataUrl(blob){
+  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result)); }; r.onerror = function(){ rej(r.error); }; r.readAsDataURL(blob); });
+}
+async function medHochladen(file){
+  if(!file || !tlIstBild(file)) throw new Error('Das ist kein Bild.');
+  var blob = null, seite = 1600, q = 0.85;
+  // Grafiken (PNG, GIF, WebP, SVG) bleiben scharf, solange sie klein genug sind; alles andere wird JPEG.
+  if(/^image\/(png|gif|webp|svg\+xml)$/.test(file.type) && file.size <= 450 * 1024) blob = file;
+  for(var v = 0; !blob || blob.size > 640 * 1024; v++){
+    if(v > 5) throw new Error('Das Bild ist zu gross.');
+    blob = await tlBildAlsJpeg(file, seite, q);
+    seite = Math.round(seite * 0.75); q = Math.max(0.6, q - 0.07);
+  }
+  var src = await medDataUrl(blob);
+  var ref = doc(collection(db, 'medien'));
+  await setDoc(ref, {src:src, vonUid:state.user.uid, am:serverTimestamp()});
+  MED_CACHE['m:' + ref.id] = src;
+  return 'm:' + ref.id;
+}
+// Bildfeld im Editor: klicken = Datei/Foto wählen, ⌘V = einfügen, Bild hineinziehen. ✕ entfernt.
+function medFeldHtml(key, ref, klein){
+  ref = medRef(ref);
+  return '<div class="med-feld'+(klein ? ' med-feld-klein' : '')+(ref ? ' med-feld-voll' : '')+'" data-medfeld="'+esc(key)+'" tabindex="0" role="button" '+
+    'title="Bild oder Grafik (freiwillig): klicken zum Auswählen, mit ⌘V einfügen oder hineinziehen">'+
+    (ref ? medImg(ref, 'med-vorschau')+'<button type="button" class="med-weg" data-medweg="'+esc(key)+'" title="Bild entfernen">✕</button>'
+         : '<span class="med-plus">🖼️'+(klein ? '' : ' Bild / Grafik')+'</span>')+'</div>';
+}
+// Ein Editor meldet sich an: root enthält die Felder, setze(key, ref) übernimmt ein Bild
+// (ref = '' entfernt es, ref = undefined zeichnet nur neu).
+function medEditor(root, setze){ MED_EDITOR = {root:root, setze:setze}; }
+function medZiel(el){
+  var ed = MED_EDITOR;
+  if(!ed || !el || !el.closest || !ed.root || !ed.root.isConnected || !ed.root.contains(el)) return null;
+  var f = el.closest('[data-medfeld],[data-medziel]');
+  return f ? (f.getAttribute('data-medfeld') || f.getAttribute('data-medziel')) : null;
+}
+function medDatei(key, file){
+  var ed = MED_EDITOR;
+  if(!ed) return;
+  var feld = ed.root.querySelector('[data-medfeld="'+key+'"]');
+  if(feld){ feld.classList.add('med-feld-laedt'); feld.innerHTML = '<span class="med-plus">⏳</span>'; }
+  medHochladen(file).then(function(ref){ if(MED_EDITOR === ed) ed.setze(key, ref); }).catch(function(err){
+    console.error(err);
+    toast(err && /zu gross|kein Bild/.test(err.message || '') ? err.message : 'Bild konnte nicht gespeichert werden.');
+    if(MED_EDITOR === ed) ed.setze(key, undefined);
+  });
+}
+document.addEventListener('click', function(e){
+  var t = e.target;
+  if(!t || !t.closest) return;
+  var weg = t.closest('[data-medweg]');
+  if(weg && medZiel(weg)){ e.preventDefault(); e.stopPropagation(); MED_EDITOR.setze(weg.getAttribute('data-medweg'), ''); return; }
+  var feld = t.closest('[data-medfeld]');
+  if(!feld || !medZiel(feld) || feld.classList.contains('med-feld-laedt')) return;
+  var key = feld.getAttribute('data-medfeld');
+  var inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+  inp.addEventListener('change', function(){ var f = inp.files && inp.files[0]; if(inp.parentNode) inp.parentNode.removeChild(inp); if(f) medDatei(key, f); });
+  (MED_EDITOR.root || document.body).appendChild(inp);
+  inp.click();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  var t = e.target;
+  if(t && t.hasAttribute && t.hasAttribute('data-medfeld') && medZiel(t)){ e.preventDefault(); t.click(); }
+});
+document.addEventListener('paste', function(e){
+  var el = document.activeElement, key = medZiel(el);
+  if(!key || !e.clipboardData) return;
+  var items = e.clipboardData.items || [], file = null;
+  for(var i = 0; i < items.length; i++) if(items[i].kind === 'file' && /^image\//.test(items[i].type)){ file = items[i].getAsFile(); break; }
+  if(!file) return;
+  // In einem Textfeld hat kopierter Text Vorrang (z. B. aus Word kommt oft Text + Bild).
+  if(/^(TEXTAREA|INPUT)$/.test(el.tagName) && String(e.clipboardData.getData('text/plain') || '').trim()) return;
+  e.preventDefault();
+  medDatei(key, file);
+});
+document.addEventListener('dragover', function(e){
+  var key = medZiel(e.target);
+  if(!key) return;
+  e.preventDefault();
+  var f = MED_EDITOR.root.querySelector('[data-medfeld="'+key+'"]');
+  if(f && !f.classList.contains('med-feld-drueber')){
+    Array.prototype.forEach.call(MED_EDITOR.root.querySelectorAll('.med-feld-drueber'), function(x){ x.classList.remove('med-feld-drueber'); });
+    f.classList.add('med-feld-drueber');
+  }
+});
+document.addEventListener('drop', function(e){
+  var key = medZiel(e.target);
+  if(!key) return;
+  Array.prototype.forEach.call(MED_EDITOR.root.querySelectorAll('.med-feld-drueber'), function(x){ x.classList.remove('med-feld-drueber'); });
+  var fl = e.dataTransfer && e.dataTransfer.files;
+  if(!fl || !fl.length || !tlIstBild(fl[0])) return;
+  e.preventDefault();
+  medDatei(key, fl[0]);
+});
+// Scrollstand des Modals bei einem Neuaufbau behalten (sonst springt der Editor nach jedem Bild nach oben).
+function medModalNeu(html, cls){
+  var alt = modalEl.querySelector('.modal'), top = alt ? alt.scrollTop : 0, aussen = modalEl.scrollTop;
+  openModal(html, cls);
+  var neu = modalEl.querySelector('.modal'); if(neu) neu.scrollTop = top; modalEl.scrollTop = aussen;
+}
+
+function quizEmptyQuestion(){ return { q:'', a:['','','',''], c:0, sec:25, img:'', ai:['','','',''] }; }
 
 function openQuizEditor(existing, ablage, onDone){
   var data = existing
-    ? { id:existing.id, title:existing.title||'', subject:existing.subject||'', folderId:existing.folderId||null, questions:(existing.questions||[]).map(function(x){ return {q:x.q||'', a:(x.a||['','','','']).slice(), c:x.c||0, sec:x.sec||25, st:x.st||0, kat:x.kat||''}; }) }
+    ? { id:existing.id, title:existing.title||'', subject:existing.subject||'', folderId:existing.folderId||null, questions:(existing.questions||[]).map(function(x){ var a = (x.a||['','','','']).slice(0, 4); while(a.length < 4) a.push(''); return {q:x.q||'', a:a, c:x.c||0, sec:x.sec||25, st:x.st||0, kat:x.kat||'', img:medRef(x.img), ai:medAi(x.ai)}; }) }
     : { id:null, title:'', subject:(ablage && ablage.fach)||'', folderId:(ablage && ablage.ordner)||null, questions:[quizEmptyQuestion()] };
 
   function build(){
@@ -22198,10 +22350,12 @@ function openQuizEditor(existing, ablage, onDone){
          + '<button class="move-btn" type="button" data-down="'+i+'"'+(i===data.questions.length-1?' disabled':'')+'>↓</button>'
          + '<button class="btn btn-danger btn-sm" type="button" data-qdel="'+i+'">✕</button>'
          + '</span></div>';
-      h += '<textarea class="fb-textarea" data-q="'+i+'" maxlength="300" placeholder="Fragetext">'+esc(q.q)+'</textarea>';
+      h += '<textarea class="fb-textarea" data-q="'+i+'" data-medziel="q'+i+'" maxlength="300" placeholder="Fragetext">'+esc(q.q)+'</textarea>';
+      h += medFeldHtml('q'+i, q.img);
       q.a.forEach(function(ans, j){
-        h += '<label class="qz-ans"><input type="radio" name="qzc'+i+'" data-c="'+i+'_'+j+'"'+(q.c===j?' checked':'')+'>'
-           + '<input type="text" data-a="'+i+'_'+j+'" maxlength="120" placeholder="Antwort '+(j+1)+'" value="'+esc(ans)+'"></label>';
+        h += '<div class="qz-ans-zeile"><label class="qz-ans"><input type="radio" name="qzc'+i+'" data-c="'+i+'_'+j+'"'+(q.c===j?' checked':'')+'>'
+           + '<input type="text" data-a="'+i+'_'+j+'" data-medziel="a'+i+'_'+j+'" maxlength="120" placeholder="Antwort '+(j+1)+(q.ai[j] ? ' (darf leer bleiben)' : '')+'" value="'+esc(ans)+'"></label>'
+           + medFeldHtml('a'+i+'_'+j, q.ai[j], true)+'</div>';
       });
       h += '<label class="qz-sec">Zeit <input type="number" data-sec="'+i+'" min="5" max="180" value="'+q.sec+'"> Sekunden</label>';
       h += '</div>';
@@ -22210,9 +22364,17 @@ function openQuizEditor(existing, ablage, onDone){
     h += '<button class="btn btn-ghost btn-sm" id="qzAddQ" type="button">➕ Frage</button>';
     h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="qzCancel" type="button">Abbrechen</button>'
        + '<button class="btn btn-primary btn-sm" id="qzSave" type="button">Speichern</button></div>';
-    openModal(h, 'modal-wide');
+    medModalNeu(h, 'modal-wide');
     kzmAblageVerdrahten();
     wire();
+    medEditor(modalEl, function(key, ref){
+      if(!document.getElementById('qzTitle')) return;
+      readBack();
+      var m = /^q(\d+)$/.exec(key), n = /^a(\d+)_(\d)$/.exec(key);
+      if(ref !== undefined && m && data.questions[+m[1]]) data.questions[+m[1]].img = ref;
+      if(ref !== undefined && n && data.questions[+n[1]]) data.questions[+n[1]].ai[+n[2]] = ref;
+      build();
+    });
   }
 
   function readBack(){
@@ -22265,13 +22427,15 @@ function openQuizEditor(existing, ablage, onDone){
       readBack();
       if(!data.title){ toast('Bitte einen Titel eingeben.'); return; }
       var bad = data.questions.filter(function(q){
-        return !q.q.trim() || q.a.filter(function(x){ return x.trim(); }).length < 2;
+        return !q.q.trim() || q.a.filter(function(x, j){ return medHatOpt(x, q.ai[j]); }).length < 2 || !medHatOpt(q.a[q.c], q.ai[q.c]);
       });
-      if(bad.length){ toast('Jede Frage braucht einen Text und mindestens zwei Antworten.'); return; }
+      if(bad.length){ toast('Jede Frage braucht einen Text, mindestens zwei Antworten (Text oder Bild) und eine richtige, nicht leere Antwort.'); return; }
       var payload = {
         title: data.title, subject: data.subject, folderId: data.subject ? (data.folderId || null) : null,
         questions: data.questions.map(function(q){
           var o = { q:q.q.trim(), a:q.a.map(function(x){ return x.trim(); }), c:q.c, sec:q.sec };
+          if(medRef(q.img)) o.img = medRef(q.img);
+          if(q.ai.some(medRef)) o.ai = medAi(q.ai);
           if(q.st) o.st = q.st;
           if(q.kat) o.kat = q.kat;
           return o;
@@ -22528,6 +22692,7 @@ function openQuizHost(quiz){
   quizSetDoc({ lebt:Date.now() }, {merge:true}).catch(function(){});
 
   quizLive.answered = {};
+  medVorladen(quiz.questions);
   var offen = [
     liveAntwortenLesen(QUIZ_SESSION[1], quizZiel(), function(list){
       quizLive.answered = {};
@@ -22649,9 +22814,10 @@ function paintQuizHostFull(quiz, stage, s){
     var left = quizSecondsLeft(s);
     var count = quizAnsweredCount(s);
     h += '<div class="qh-q"><div class="qh-qnum">Frage '+((s.qIndex||0)+1)+' / '+(s.totalQ||0)+'</div>';
-    h += '<div class="qh-qtext">'+esc(s.question ? s.question.text : '')+'</div>';
-    h += '<div class="qh-answers">'+((s.question && s.question.answers)||[]).map(function(a, i){
-      return a ? '<div class="qh-a qh-a-'+i+'"><b>'+['▲','◆','●','■'][i]+'</b>'+esc(a)+'</div>' : '';
+    var fq = s.question || {}, fai = fq.ai || [];
+    h += '<div class="qh-qtext">'+esc(fq.text || '')+'</div>'+medImg(fq.img, 'qh-bild');
+    h += '<div class="qh-answers'+(fai.some(medRef) ? ' med-mit-bildern' : '')+'">'+(fq.answers||[]).map(function(a, i){
+      return medHatOpt(a, fai[i]) ? '<div class="qh-a qh-a-'+i+'"><b>'+['▲','◆','●','■'][i]+'</b>'+medOpt(a, fai[i])+'</div>' : '';
     }).join('')+'</div>';
     h += s.stopped
       ? '<div class="qh-timer qh-timer-stopped">⏸ '+left+'</div><div class="qh-sub">Zeit gestoppt — auflösen, sobald alle so weit sind.</div>'
@@ -22663,12 +22829,13 @@ function paintQuizHostFull(quiz, stage, s){
   } else if(s.state === 'aufloesung'){
     var total = (s.stats||[]).reduce(function(a,b){ return a+b; }, 0) || 1;
     h += '<div class="qh-q"><div class="qh-qnum">Auflösung</div>';
-    h += '<div class="qh-qtext">'+esc(s.question ? s.question.text : '')+'</div>';
-    h += '<div class="qh-answers">'+((s.question && s.question.answers)||[]).map(function(a, i){
-      if(!a) return '';
+    var aq = s.question || {}, aai = aq.ai || [];
+    h += '<div class="qh-qtext">'+esc(aq.text || '')+'</div>'+medImg(aq.img, 'qh-bild');
+    h += '<div class="qh-answers'+(aai.some(medRef) ? ' med-mit-bildern' : '')+'">'+(aq.answers||[]).map(function(a, i){
+      if(!medHatOpt(a, aai[i])) return '';
       var n = (s.stats && s.stats[i]) || 0;
       return '<div class="qh-a qh-a-'+i+(i===s.correctIndex?' qh-a-right':' qh-a-wrong')+'">'
-           + '<b>'+['▲','◆','●','■'][i]+'</b>'+esc(a)
+           + '<b>'+['▲','◆','●','■'][i]+'</b>'+medOpt(a, aai[i])
            + '<span class="qh-a-bar"><i style="width:'+Math.round(n/total*100)+'%"></i></span><span class="qh-a-n">'+n+'</span></div>';
     }).join('')+'</div>';
     h += s.teamN ? quizTeamsHtml(s, true) : '<div class="qh-lead">'+quizLeaderboard().slice(0,5).map(function(p, i){
@@ -22743,6 +22910,13 @@ function quizConfetti(host, fixed){
   setTimeout(function(){ if(wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 9000);
 }
 
+// Was die Geräte von einer Frage brauchen: Text, Antworten und (falls vorhanden) die Bild-Verweise.
+function quizFrageDaten(q){
+  var d = { text: q.q, answers: q.a };
+  if(medRef(q.img)) d.img = medRef(q.img);
+  if((q.ai || []).some(medRef)) d.ai = medAi(q.ai, (q.a || []).length);
+  return d;
+}
 function quizNextStep(quiz){
   // Ohne diese Sperre sprang ein zweiter Klick (oder ein Doppeltipp am Beamer)
   // eine Frage weiter, bevor die erste Antwort von Firestore zurück war.
@@ -22764,7 +22938,7 @@ function quizNextStep(quiz){
   quizLive.busy.reveal = 0;   // fuer die neue Frage darf sofort wieder aufgeloest werden
   quizSetDoc({
     state:'frage', qIndex: nextIndex,
-    question: { text: q.q, answers: q.a },
+    question: quizFrageDaten(q),
     sec: q.sec || 25, startedAt: Date.now(), stopped:false, stopLeft:0,
     correctIndex: -1, stats: [], updatedAt: serverTimestamp()
   }, {merge:true}).then(function(){ quizGestelltMerken(quiz, q); })
@@ -22947,11 +23121,12 @@ function quizPlayFullRender(s){
   } else if(s.state === 'frage'){
     var left = quizSecondsLeft(s);
     html += '<div class="qp-timer'+(left<=5?' qp-timer-hot':'')+'" style="--p:'+(s.sec ? Math.max(0, Math.min(1, left/s.sec)) : 1)+'">'+left+'</div>';
-    html += '<div class="qp-q">'+esc(s.question ? s.question.text : '')+'</div>';
-    html += '<div class="qp-answers">'+((s.question && s.question.answers)||[]).map(function(a, i){
-      if(!a) return '';
+    var pq = s.question || {}, pai = pq.ai || [];
+    html += '<div class="qp-q">'+esc(pq.text || '')+'</div>'+medImg(pq.img, 'qp-bild');
+    html += '<div class="qp-answers'+(pai.some(medRef) ? ' med-mit-bildern' : '')+'">'+(pq.answers||[]).map(function(a, i){
+      if(!medHatOpt(a, pai[i])) return '';
       return '<button class="qp-a qh-a-'+i+(quizPlay.choice===i?' qp-a-picked':'')+'" type="button" data-choice="'+i+'">'
-           + '<b>'+['▲','◆','●','■'][i]+'</b>'+esc(a)+'</button>';
+           + '<b>'+['▲','◆','●','■'][i]+'</b>'+medOpt(a, pai[i])+'</button>';
     }).join('')+'</div>';
     html += '<div class="qp-note" id="qpNote"></div>';
   } else if(s.state === 'aufloesung'){
@@ -22959,7 +23134,7 @@ function quizPlayFullRender(s){
     var me = quizLive.players.filter(function(p){ return p.uid === state.user.uid; })[0];
     html += '<div class="qp-mid '+(right?'qp-right':'qp-wrong')+'">';
     html += '<div class="qp-big">'+(quizPlay.choice === null ? '⏳ Keine Antwort' : (right ? '✅ Richtig!' : '❌ Leider falsch'))+'</div>';
-    html += '<p>Richtig war: <b>'+esc((s.question && s.question.answers && s.question.answers[s.correctIndex]) || '')+'</b></p>';
+    html += '<p class="qp-richtig">Richtig war: <b>'+medOpt((s.question && s.question.answers && s.question.answers[s.correctIndex]) || '', s.question && (s.question.ai || [])[s.correctIndex])+'</b></p>';
     if(me){
       // Punkte dieser Frage: bei falsch/keiner Antwort sofort +0; bei richtig
       // erst, wenn das Lehrergerät die Punkte verrechnet hat (lastQ = diese Frage).
@@ -25105,7 +25280,7 @@ function paintMioVote(){
     h += '<p class="mio-s-status">Erspielt: <b>'+esc(mioErreicht(s))+'</b></p>';
   } else {
     h += '<div class="mio-s-kopf"><span>Frage um <b>'+esc(mioUm(s))+'</b></span><span>'+mioHerzen(s)+'</span></div>';
-    h += '<div class="mio-s-frage">'+esc(s.frage)+'</div><div class="mio-s-opts">';
+    h += '<div class="mio-s-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild spiel-bild-s')+'<div class="mio-s-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">';
     (s.optionen || []).forEach(function(o, i){
       var cls = '', aus = !darf || waehlbar.indexOf(i) < 0 || meine !== null;
       if(weg.indexOf(i) >= 0) cls = ' weg';
@@ -25115,7 +25290,7 @@ function paintMioVote(){
       else if(darf && meine === i) cls = ' pick';
       else if((s.phase === 'stich' || s.phase === 'veto') && waehlbar.indexOf(i) < 0) cls = ' dim';
       else if(s.phase === 'stich' || s.phase === 'veto') cls = ' kand';
-      h += '<button class="mio-opt'+cls+'" data-mv="'+i+'" type="button"'+(aus ? ' disabled' : '')+'><b>'+MIO_BUCHST[i]+':</b><span>'+esc(o)+'</span></button>';
+      h += '<button class="mio-opt'+cls+'" data-mv="'+i+'" type="button"'+(aus ? ' disabled' : '')+'><b>'+MIO_BUCHST[i]+':</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span></button>';
     });
     h += '</div><p class="mio-s-status">';
     var uhr = ' · ⏱ <span id="mioSTimer">'+mioSekunden(s)+'</span> s';
@@ -25153,29 +25328,38 @@ function mioStimme(i){
 /* ---------- Fragen aus den verschiedenen Quellen ---------- */
 
 // Eine Frage vereinheitlichen; null, wenn sie sich nicht spielen lässt.
-function mioNorm(q, antworten, richtig, st, fix, kat){
+// med (freiwillig) = {img, ai}: Bild zur Frage und Bilder zu den Antworten (siehe medRef).
+function mioNorm(q, antworten, richtig, st, fix, kat, med){
   q = String(q == null ? '' : q).trim().slice(0, 400);
-  var a = [], c = -1;
+  var a = [], b = [], c = -1, mai = (med && Array.isArray(med.ai)) ? med.ai : [];
   (Array.isArray(antworten) ? antworten : []).forEach(function(x, i){
-    var t = String(x == null ? '' : x).trim().slice(0, 140);
-    if(!t) return;
+    var t = String(x == null ? '' : x).trim().slice(0, 140), r = medRef(mai[i]);
+    if(!t && !r) return;
     if(i === richtig) c = a.length;
-    a.push(t);
+    a.push(t); b.push(r);
   });
   if(!q || c < 0 || a.length < 2) return null;
   if(a.length > 4){
-    var r = a[c], falsch = pruefMischen(a.filter(function(x, i){ return i !== c; }), Math.random).slice(0, 3);
-    a = pruefMischen([r].concat(falsch), Math.random); c = a.indexOf(r);
+    var rest = pruefMischen(a.map(function(x, i){ return i; }).filter(function(i){ return i !== c; }), Math.random).slice(0, 3);
+    var idx = pruefMischen([c].concat(rest), Math.random);
+    a = idx.map(function(i){ return a[i]; }); b = idx.map(function(i){ return b[i]; }); c = idx.indexOf(c);
   }
   st = Math.round(+st);
   var o = {q:q, a:a, c:c, st:(st >= 1 && st <= 3) ? st : 2};
+  if(med && medRef(med.img)) o.img = medRef(med.img);
+  if(b.some(Boolean)) o.ai = b;
   if(fix) o.fix = true;
   kat = String(kat == null ? '' : kat).trim().slice(0, 40);
   if(kat) o.kat = kat;   // nur für «Der grosse Preis» (Spalte des Bretts)
   return o;
 }
+// Antwort-Bilder in dieselbe Reihenfolge bringen wie die gemischten Antworten (null = keine Bilder).
+function medMischAi(f, idx){
+  if(!f || !Array.isArray(f.ai) || !f.ai.some(medRef)) return null;
+  return idx.map(function(i){ return medRef(f.ai[i]); });
+}
 function mioAusQuiz(quiz){
-  return ((quiz && quiz.questions) || []).map(function(x){ return mioNorm(x.q, x.a, x.c || 0, x.st, false, x.kat); }).filter(Boolean);
+  return ((quiz && quiz.questions) || []).map(function(x){ return mioNorm(x.q, x.a, x.c || 0, x.st, false, x.kat, x); }).filter(Boolean);
 }
 
 /* 🎚️ Schwierigkeit wählbar (27.10.2026): Jede Frage hat eine Stufe (st 1 leicht · 2 mittel · 3 schwer).
@@ -25264,7 +25448,7 @@ function mioAusJson(roh){
     var st = f.stufe != null ? f.stufe : f.st != null ? f.st : f.schwierigkeit;
     if(typeof st === 'string' && stWort[st.trim().toLowerCase()]) st = stWort[st.trim().toLowerCase()];
     else if(+st > 3) st = Math.ceil(+st / 5);   // Leiterstufe 1–15
-    return mioNorm(f.frage || f.q || f.question, a, +r || 0, st, false, f.kat || f.kategorie);
+    return mioNorm(f.frage || f.q || f.question, a, +r || 0, st, false, f.kat || f.kategorie, {img:f.img || f.bild, ai:f.ai || f.bilder});
   }).filter(Boolean);
   var str = function(x, n){ return String(x == null ? '' : x).trim().slice(0, n); };
   return {titel:str(roh && (roh.titel || roh.title), 80), fach:str(roh && roh.fach, 40), fragen:fragen};
@@ -25367,7 +25551,7 @@ function mioNachSpeichern(){
 }
 function mioExportJson(q){
   return JSON.stringify({format:'library-millionaer-1', titel:q.title, fach:q.subject || '',
-    fragen:mioAusQuiz(q).map(function(f){ var o = {frage:f.q, antworten:f.a, richtig:f.c, stufe:f.st}; if(f.kat) o.kat = f.kat; return o; })}, null, 1);
+    fragen:mioAusQuiz(q).map(function(f){ var o = {frage:f.q, antworten:f.a, richtig:f.c, stufe:f.st}; if(f.kat) o.kat = f.kat; if(f.img) o.bild = f.img; if(f.ai) o.bilder = f.ai; return o; })}, null, 1);
 }
 function mioExportZeigen(q){
   var h = '<h3>📤 '+esc(q.title)+'</h3><p class="pr-hinweis">Diesen Text kopieren und in einer anderen Klasse unter «📥 Importieren» einfügen – oder als Vorlage weitergeben.</p>';
@@ -25388,13 +25572,13 @@ function mioExportZeigen(q){
 
 /* ---------- Editor: eigenes Set mit Stufen ---------- */
 
-function mioLeereFrage(st, kat){ return {q:'', a:['', '', '', ''], c:0, st:st || 1, kat:kat || ''}; }
+function mioLeereFrage(st, kat){ return {q:'', a:['', '', '', ''], c:0, st:st || 1, kat:kat || '', img:'', ai:['', '', '', '']}; }
 
 // existing = gespeichertes Set (mit id) oder eine Vorlage ohne id (Import, Kopie, aus Übung).
 function openMioEditor(existing, ablage, onDone){
   var data = existing
     ? { id:existing.id || null, title:existing.title || '', subject:existing.subject || '', folderId:existing.folderId || null,
-        questions:(existing.questions || []).map(function(x){ var a = (x.a || []).slice(0, 4); while(a.length < 4) a.push(''); return {q:x.q || '', a:a, c:x.c || 0, st:x.st || 2, kat:x.kat || ''}; }) }
+        questions:(existing.questions || []).map(function(x){ var a = (x.a || []).slice(0, 4); while(a.length < 4) a.push(''); return {q:x.q || '', a:a, c:x.c || 0, st:x.st || 2, kat:x.kat || '', img:medRef(x.img), ai:medAi(x.ai)}; }) }
     : { id:null, title:'', subject:(ablage && ablage.fach) || '', folderId:(ablage && ablage.ordner) || null, questions:[mioLeereFrage(1)] };
   if(!data.questions.length) data.questions.push(mioLeereFrage(1));
 
@@ -25409,10 +25593,12 @@ function openMioEditor(existing, ablage, onDone){
         '<select class="mio-st" data-st="'+i+'" title="Schwierigkeit">'+MIO_ST.map(function(x){ return '<option value="'+x.id+'"'+(q.st === x.id ? ' selected' : '')+'>'+x.icon+' '+x.name+'</option>'; }).join('')+'</select> '+
         '<input type="text" class="mio-kat" data-kat="'+i+'" maxlength="40" placeholder="Kategorie" title="Freiwillig – Spalte in «Der grosse Preis»" value="'+mioAttr(q.kat || '')+'"> '+
         '<button class="btn btn-danger btn-sm" type="button" data-qdel="'+i+'">✕</button></span></div>';
-      h += '<textarea class="fb-textarea" data-q="'+i+'" maxlength="400" placeholder="Fragetext">'+esc(q.q)+'</textarea>';
+      h += '<textarea class="fb-textarea" data-q="'+i+'" data-medziel="q'+i+'" maxlength="400" placeholder="Fragetext">'+esc(q.q)+'</textarea>';
+      h += medFeldHtml('q'+i, q.img);
       q.a.forEach(function(ans, j){
-        h += '<label class="qz-ans"><input type="radio" name="mioc'+i+'" data-c="'+i+'_'+j+'"'+(q.c === j ? ' checked' : '')+' title="richtige Antwort">'+
-          '<input type="text" data-a="'+i+'_'+j+'" maxlength="140" placeholder="Antwort '+MIO_BUCHST[j]+(j > 1 ? ' (darf leer bleiben)' : '')+'" value="'+mioAttr(ans)+'"></label>';
+        h += '<div class="qz-ans-zeile"><label class="qz-ans"><input type="radio" name="mioc'+i+'" data-c="'+i+'_'+j+'"'+(q.c === j ? ' checked' : '')+' title="richtige Antwort">'+
+          '<input type="text" data-a="'+i+'_'+j+'" data-medziel="a'+i+'_'+j+'" maxlength="140" placeholder="Antwort '+MIO_BUCHST[j]+(j > 1 || q.ai[j] ? ' (darf leer bleiben)' : '')+'" value="'+mioAttr(ans)+'"></label>'+
+          medFeldHtml('a'+i+'_'+j, q.ai[j], true)+'</div>';
       });
       h += '</div>';
     });
@@ -25424,6 +25610,14 @@ function openMioEditor(existing, ablage, onDone){
     var neu = modalEl.querySelector('.modal'); if(neu) neu.scrollTop = top; modalEl.scrollTop = topAussen;
     kzmAblageVerdrahten();
     wire();
+    medEditor(modalEl, function(key, ref){
+      if(!document.getElementById('mioTitle')) return;
+      readBack();
+      var m = /^q(\d+)$/.exec(key), n = /^a(\d+)_(\d)$/.exec(key);
+      if(ref !== undefined && m && data.questions[+m[1]]) data.questions[+m[1]].img = ref;
+      if(ref !== undefined && n && data.questions[+n[1]]) data.questions[+n[1]].ai[+n[2]] = ref;
+      build();
+    });
   }
   function readBack(){
     data.title = (document.getElementById('mioTitle').value || '').trim();
@@ -25460,9 +25654,9 @@ function openMioEditor(existing, ablage, onDone){
       if(!data.title){ toast('Bitte einen Titel eingeben.'); return; }
       var fragen = [], schlecht = 0;
       data.questions.forEach(function(q, i){
-        if(!q.q.trim() && !q.a.some(function(x){ return x.trim(); })) return;   // ganz leere Frage: weglassen
-        var n = mioNorm(q.q, q.a, q.c, q.st, false, q.kat);
-        if(n){ var fr = {q:n.q, a:n.a, c:n.c, st:n.st}; if(n.kat) fr.kat = n.kat; fragen.push(fr); } else schlecht = schlecht || (i + 1);
+        if(!q.q.trim() && !q.a.some(function(x){ return x.trim(); }) && !medRef(q.img) && !q.ai.some(medRef)) return;   // ganz leere Frage: weglassen
+        var n = mioNorm(q.q, q.a, q.c, q.st, false, q.kat, q);
+        if(n){ var fr = {q:n.q, a:n.a, c:n.c, st:n.st}; if(n.kat) fr.kat = n.kat; if(n.img) fr.img = n.img; if(n.ai) fr.ai = n.ai; fragen.push(fr); } else schlecht = schlecht || (i + 1);
       });
       if(schlecht){ toast('Frage '+schlecht+' braucht einen Text, mindestens zwei Antworten und eine richtige (nicht leere) Antwort.'); return; }
       if(fragen.length < 3){ toast('Ein Set braucht mindestens drei Fragen.'); return; }
@@ -25691,7 +25885,7 @@ function mioSchreiben(d){
 function mioStart(titel, fragen, opt){
   var stufen = Math.max(1, Math.min(15, opt.stufen, fragen.length));
   var sp = mio.spiel = { titel:titel, quelle:fragen, opt:opt, spielId:Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    pool:fragen.map(function(f){ return {q:f.q, a:f.a.slice(), c:f.c, st:f.st || 2, fix:!!f.fix}; }),
+    pool:fragen.map(function(f){ return {q:f.q, a:f.a.slice(), c:f.c, st:f.st || 2, fix:!!f.fix, img:f.img || '', ai:f.ai || null}; }),
     stufen:stufen, pos:0, leben:opt.leben, runde:0, nr:0, cur:null, rundeStart:0,
     joker:{fifty:!!opt.joker.fifty, tausch:!!opt.joker.tausch, chance:!!opt.joker.chance} };
   mio.busy = {}; mio.sig = null; mio.clock.key = '';
@@ -25854,7 +26048,7 @@ function mioHostHtml(s){
     var zahl = s.phase === 'stich' ? s.zaehlung1 : (s.phase === 'frage' || s.phase === 'leer') ? null : s.zaehlung;
     if(zahl && s.zaehlung1 && !zahl.some(function(x){ return x > 0; })) zahl = s.zaehlung1;   // Stichwahl ohne Stimmen
     h += '<div class="mio-kopfzeile">Frage '+s.nr+' · um <b>'+esc(mioUm(s))+'</b></div>';
-    h += '<div class="mio-frage">'+esc(s.frage)+'</div><div class="mio-opts">';
+    h += '<div class="mio-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild')+'<div class="mio-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">';
     (s.optionen || []).forEach(function(o, i){
       var cls = '';
       if(weg.indexOf(i) >= 0) cls = ' weg';
@@ -25862,7 +26056,7 @@ function mioHostHtml(s){
       else if(s.phase === 'falsch') cls = i === s.wahl ? ' bad' : '';
       else if(s.phase === 'fixiert') cls = i === s.wahl ? ' lock' : ' dim';
       else if(s.phase === 'stich' || s.phase === 'veto') cls = kand.indexOf(i) >= 0 ? ' kand' : ' dim';
-      h += '<div class="mio-opt'+cls+'"><b>'+MIO_BUCHST[i]+':</b><span>'+esc(o)+'</span>'+
+      h += '<div class="mio-opt'+cls+'"><b>'+MIO_BUCHST[i]+':</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span>'+
         (zahl && weg.indexOf(i) < 0 && typeof zahl[i] === 'number' ? '<em class="mio-n" title="Stimmen">'+zahl[i]+'</em>' : '')+'</div>';
     });
     h += '</div><div class="mio-status">';
@@ -25915,13 +26109,13 @@ function mioFrageZiehen(){
   sp.pool.splice(sp.pool.indexOf(f), 1);
   var idx = f.a.map(function(x, i){ return i; });
   if(!f.fix) idx = pruefMischen(idx, Math.random);
-  sp.cur = { q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), weg:[] };
+  sp.cur = { q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), weg:[], b:medRef(f.img), ab:medMischAi(f, idx) };
   return true;
 }
 function mioFrageStellen(){
   var sp = mio.spiel;
   sp.runde++; sp.nr++; sp.rundeStart = Date.now();
-  mioSchreiben({ phase:'frage', runde:sp.runde, nr:sp.nr, pos:sp.pos, leben:sp.leben, joker:sp.joker, frage:sp.cur.q, optionen:sp.cur.a,
+  mioSchreiben({ phase:'frage', runde:sp.runde, nr:sp.nr, pos:sp.pos, leben:sp.leben, joker:sp.joker, frage:sp.cur.q, optionen:sp.cur.a, bild:sp.cur.b || '', bilder:sp.cur.ab || null,
     weg:[], kandidaten:null, sec:sp.opt.sec, startedAt:sp.rundeStart, vetoUid:null, vetoName:null,
     wahl:null, durch:null, zaehlung:null, zaehlung1:null, richtig:null, ok:null });
 }
@@ -26788,7 +26982,7 @@ function bingoPool(fragen){
     if(f.fix) return;   // Richtig/Falsch taugt nicht als Begriff
     var b = String(f.a[f.c] || '').trim(), k = pruefNorm(b);
     if(!b || b.length > 42 || !k || da[k]) return;
-    da[k] = 1; out.push({q:f.q, b:b});
+    da[k] = 1; out.push({q:f.q, b:b, img:medRef(f.img)});
   });
   return out;
 }
@@ -26848,7 +27042,7 @@ function bingoFrage(sp){
   sp.pos++;
   if(sp.pos >= sp.folge.length){ bingoEnde(sp); return; }
   sp.runde++; sp.nr++; sp.rundeStart = Date.now();
-  lspSchreiben({phase:'frage', runde:sp.runde, nr:sp.nr, frage:sp.pool[sp.folge[sp.pos]].q, sec:sp.sec, startedAt:sp.rundeStart, loesung:null});
+  lspSchreiben({phase:'frage', runde:sp.runde, nr:sp.nr, frage:sp.pool[sp.folge[sp.pos]].q, bild:sp.pool[sp.folge[sp.pos]].img || '', sec:sp.sec, startedAt:sp.rundeStart, loesung:null});
 }
 function bingoAufloesen(s, sp){
   if(s.phase !== 'frage' || s.runde !== sp.runde || lspBusy('auf')) return;
@@ -26892,7 +27086,7 @@ function bingoHHtml(s, sp){
     h += '<div class="lsp-frage">🎱 Bingo – Schlussstand<small>'+(s.bingos && s.bingos.length ? 'Erstes Bingo: <b>'+esc(s.bingos[0].n)+'</b>' : 'Diesmal gab es kein Bingo.')+' · Zahl = richtige Felder</small></div>'+lspRangHtml(s.rang, 10);
     return h + '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="schluss" type="button">Beenden</button></div></div>';
   }
-  h += '<div class="lsp-kopfzeile">Frage '+s.nr+' / '+s.total+(s.bingos && s.bingos.length ? ' · 🎉 '+s.bingos.length+' Bingo' : '')+'</div><div class="lsp-frage">'+esc(s.frage)+'</div>';
+  h += '<div class="lsp-kopfzeile">Frage '+s.nr+' / '+s.total+(s.bingos && s.bingos.length ? ' · 🎉 '+s.bingos.length+' Bingo' : '')+'</div><div class="lsp-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild');
   if(s.phase === 'frage'){
     h += '<div class="lsp-status">Wer hat die Antwort auf der Karte? Antippen! · ⏱ <span class="lsp-timer" id="lspTimer" style="--p:'+(s.sec ? Math.max(0, Math.min(1, lspSekunden(s)/s.sec)) : 1)+'">'+lspSekunden(s)+'</span> s · <span id="lspCount"></span></div>';
     h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="auf" type="button">🔓 Auflösen</button></div>';
@@ -26912,7 +27106,7 @@ function bingoSHtml(s, my){
   var ich = state.user.uid, karte = bingoKarte(s.spielId, ich, (s.begriffe || []).length, s.n), st = bingoStand(karte, my.marks || {}, s);
   var platz = (s.bingos || []).map(function(x){ return x.u; }).indexOf(ich), h = '';
   if(s.phase === 'ende') h += '<div class="lsp-s-gross">'+(platz >= 0 ? '🎉 Bingo – Platz '+(platz + 1)+'!' : '🎱 Fertig!')+'</div>';
-  else h += '<div class="lsp-s-frage">'+esc(s.frage || '')+'</div>';
+  else h += '<div class="lsp-s-frage">'+esc(s.frage || '')+'</div>'+(s.frage ? medImg(s.bild, 'spiel-bild spiel-bild-s') : '');
   if(platz >= 0 && s.phase !== 'ende') h += '<div class="bg-bingo klein">🎉 Du hast ein BINGO (Platz '+(platz + 1)+')!</div>';
   h += '<div class="bg-karte bg-n'+s.n+'">'+karte.map(function(b, i){
     var cls = st.ok[i] ? ' ok' : st.offen === i ? ' offen' : st.falsch === i ? ' falsch' : '';
@@ -26973,12 +27167,12 @@ function buzzerSetup(titel, fragen){
 function buzzerRunde(sp){
   if(sp.fragen.length && sp.i + 1 >= sp.fragen.length){ buzzerEnde(sp); return; }
   sp.i++; sp.runde++; sp.nr++; sp.raus = []; sp.weg = []; sp.rundeStart = Date.now();
-  var f = sp.fragen[sp.i] || null, d = {phase:'offen', runde:sp.runde, nr:sp.nr, frage:'', optionen:null, dranUid:null, dranName:null, raus:[], weg:[], ok:null, loesung:null};
+  var f = sp.fragen[sp.i] || null, d = {phase:'offen', runde:sp.runde, nr:sp.nr, frage:'', optionen:null, bild:'', bilder:null, dranUid:null, dranName:null, raus:[], weg:[], ok:null, loesung:null};
   if(f){
     var idx = f.a.map(function(x, i){ return i; });
     if(!f.fix) idx = pruefMischen(idx, Math.random);
-    sp.cur = {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c)};
-    d.frage = sp.cur.q; d.optionen = sp.opt ? sp.cur.a : null;
+    sp.cur = {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), b:medRef(f.img), ab:medMischAi(f, idx)};
+    d.frage = sp.cur.q; d.optionen = sp.opt ? sp.cur.a : null; d.bild = sp.cur.b || ''; d.bilder = sp.opt ? sp.cur.ab : null;
   } else sp.cur = null;
   // Teams erst beim ersten Start verteilen; wer später dazukommt, wird in buzzerHTick nachgetragen.
   if(sp.teamN && !sp.teams){ sp.teams = teamsVerteilen(lspDabei().map(function(a){ return a.uid; }), sp.teamN); sp.teamP = TEAM_FARBEN.slice(0, sp.teamN).map(function(){ return 0; }); d.teams = sp.teams; d.teamP = sp.teamP; }
@@ -27016,7 +27210,7 @@ function buzzerUrteil(s, sp, ok, wahl){
   if(ok){
     lspPunkt(sp, uid, name, 1);
     if(sp.teams && sp.teams[uid] != null) sp.teamP[sp.teams[uid]] = (sp.teamP[sp.teams[uid]] || 0) + 1;
-    lspSchreiben({phase:'aufgeloest', ok:true, loesung:sp.cur ? sp.cur.c : null, optionen:sp.cur ? sp.cur.a : null, rang:lspRang(sp.punkte), teamP:sp.teamP});
+    lspSchreiben({phase:'aufgeloest', ok:true, loesung:sp.cur ? sp.cur.c : null, optionen:sp.cur ? sp.cur.a : null, bilder:sp.cur ? sp.cur.ab || null : null, rang:lspRang(sp.punkte), teamP:sp.teamP});
     mioTon('ok');
     return;
   }
@@ -27028,7 +27222,7 @@ function buzzerUrteil(s, sp, ok, wahl){
 }
 function buzzerAufloesen(s, sp){
   if((s.phase !== 'offen' && s.phase !== 'dran') || lspBusy('auf')) return;
-  lspSchreiben({phase:'aufgeloest', ok:false, dranUid:null, dranName:null, loesung:sp.cur ? sp.cur.c : null, optionen:sp.cur ? sp.cur.a : null, rang:lspRang(sp.punkte), teamP:sp.teamP});
+  lspSchreiben({phase:'aufgeloest', ok:false, dranUid:null, dranName:null, loesung:sp.cur ? sp.cur.c : null, optionen:sp.cur ? sp.cur.a : null, bilder:sp.cur ? sp.cur.ab || null : null, rang:lspRang(sp.punkte), teamP:sp.teamP});
 }
 function buzzerEnde(sp){
   lspSchreiben({phase:'ende', rang:lspRang(sp.punkte), teamP:sp.teamP});
@@ -27060,11 +27254,11 @@ function buzzerHHtml(s, sp){
   }
   h += buzzerTeamHtml(s);
   h += '<div class="lsp-kopfzeile">'+(s.total ? 'Frage '+s.nr+' / '+s.total : 'Runde '+s.nr)+'</div>';
-  h += '<div class="lsp-frage">'+(s.frage ? esc(s.frage) : '🎤 Frage kommt mündlich')+'</div>';
+  h += '<div class="lsp-frage">'+(s.frage ? esc(s.frage) : '🎤 Frage kommt mündlich')+'</div>'+(s.frage ? medImg(s.bild, 'spiel-bild') : '');
   if(s.optionen){
-    h += '<div class="lsp-opts">'+s.optionen.map(function(o, i){
+    h += '<div class="lsp-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">'+s.optionen.map(function(o, i){
       var cls = s.phase === 'aufgeloest' ? (i === s.loesung ? ' ok' : ' dim') : (s.weg || []).indexOf(i) >= 0 ? ' weg' : '';
-      return '<button class="lsp-opt'+cls+'" data-lh="opt" data-i="'+i+'" type="button"'+(s.phase === 'dran' && (s.weg || []).indexOf(i) < 0 ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+esc(o)+'</span></button>';
+      return '<button class="lsp-opt'+cls+'" data-lh="opt" data-i="'+i+'" type="button"'+(s.phase === 'dran' && (s.weg || []).indexOf(i) < 0 ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span></button>';
     }).join('')+'</div>';
   }
   if(s.phase === 'offen'){
@@ -27093,7 +27287,7 @@ function buzzerSHtml(s, my){
   var raus = (s.raus || []).indexOf(ich) >= 0 || rausTeam, gedrueckt = my.runde === s.runde && my.buzz;
   if(team) h += '<div class="bz-meinteam" style="background:'+team.farbe+';">Du bist im Team '+team.icon+' '+esc(team.name)+' · '+((s.teamP || [])[s.teams[ich]] || 0)+' Punkte</div>';
   if(s.phase === 'ende') return h + '<div class="lsp-s-gross">🏆 Fertig!</div><p class="lsp-s-status">'+esc(lspRangText(s, ich) || 'Danke fürs Mitspielen.')+'</p>';
-  if(s.frage) h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div>';
+  if(s.frage) h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild spiel-bild-s');
   var cls = '', text = '🔔', status = '', aus = true;
   if(s.phase === 'offen'){
     if(raus){ cls = ' raus'; text = '🚫'; status = 'Für diese Frage bist du'+(rausTeam && (s.raus || []).indexOf(ich) < 0 ? ' (dein Team ist)' : '')+' raus.'; }
@@ -27213,7 +27407,7 @@ function gntSpot(sp){
   sp.sweep = false; sp.g = null;
   var v = sp.ordinal ? gntVorschlag(sp) : null;   // erste Runde: Spotlight oder selbst wählen
   sp.wahlUid = v ? v.uid : null;
-  lspSchreiben({phase:'spot', spotUid:sp.wahlUid, spotName:v ? (v.name || '?') : null, oneUid:null, oneName:null, frage:'', optionen:null,
+  lspSchreiben({phase:'spot', spotUid:sp.wahlUid, spotName:v ? (v.name || '?') : null, oneUid:null, oneName:null, frage:'', optionen:null, bild:'', bilder:null,
     jokerErg:null, oneWahl:null, loesung:null, counts:null, crew:[], neuCrew:null, plus:null, ende:null, rang:lspRang(sp.punkte)});
 }
 // Das Spotlight wandert über die Namen und bleibt bei jemandem stehen, der noch nie dran war.
@@ -27256,7 +27450,7 @@ function gntFrage(sp){
   if(sp.pos >= sp.fragen.length){ sp.fragen = pruefMischen(sp.fragen, Math.random); sp.pos = 0; }   // Vorrat aufgebraucht: von vorn, neu gemischt
   var f = sp.fragen[sp.pos++], idx = f.a.map(function(x, i){ return i; });
   if(!f.fix) idx = pruefMischen(idx, Math.random);
-  g.cur = {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c)};
+  g.cur = {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), b:medRef(f.img), ab:medMischAi(f, idx)};
   g.nr++; sp.runde++; sp.nr++; sp.rundeStart = Date.now();
   g.antw = {}; g.jokerErg = null; g.jokerFertig = {}; g.pollModus = false; g.oneWahl = null;
   // Wer erst während der Runde dazukommt, spielt bis zur nächsten Runde in der Comeback-Crew mit.
@@ -27264,7 +27458,7 @@ function gntFrage(sp){
     if(!g.namen[a.uid]){ g.namen[a.uid] = a.name || '?'; g.crew[a.uid] = true; lspPunkt(sp, a.uid, a.name, 0); }
     return a.uid;
   });
-  lspSchreiben({phase:'frage', runde:sp.runde, nr:g.nr, total:g.total, frage:g.cur.q, optionen:g.cur.a, sec:sp.sec, startedAt:sp.rundeStart,
+  lspSchreiben({phase:'frage', runde:sp.runde, nr:g.nr, total:g.total, frage:g.cur.q, optionen:g.cur.a, bild:g.cur.b || '', bilder:g.cur.ab || null, sec:sp.sec, startedAt:sp.rundeStart,
     oneUid:g.oneUid, oneName:g.oneName, spotUid:null, spotName:null, chancen:g.chancen, chancenMax:sp.chancenMax, topf:g.topf, joker:g.joker,
     jokerErg:null, oneWahl:null, loesung:null, counts:null, crew:Object.keys(g.crew), neuCrew:null, plus:null, ende:null, ordinal:sp.ordinal, anzahl:g.eligible.length});
   if(!g.eligible.length) setTimeout(function(){ if(lsp.spiel === sp && lsp.session) gntZu(lsp.session, sp); }, 800);
@@ -27504,15 +27698,15 @@ function gntHHtml(s, sp){
     return h + '</div>';
   }
   var g = sp.g, poll = !!(g && g.pollModus && s.phase === 'one');
-  h += '<div class="lsp-frage">'+esc(s.frage)+'</div>';
-  h += '<div class="lsp-opts">'+(s.optionen || []).map(function(o, i){
+  h += '<div class="lsp-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild');
+  h += '<div class="lsp-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">'+(s.optionen || []).map(function(o, i){
     var cls = '', zahl = '';
     if(s.phase === 'aufgeloest'){
       cls = i === s.loesung ? ' ok' : i === s.oneWahl ? ' bad' : ' dim';
       zahl = '<small class="gnt-zahl" title="so viele aus der Klasse">'+((s.counts || [])[i] || 0)+'</small>';
     } else if(s.phase === 'fix') cls = i === s.oneWahl ? ' gnt-lock' : ' dim';
     else if(poll) cls = ' gnt-poll';
-    return '<button class="lsp-opt'+cls+'" data-lh="ow" data-i="'+i+'" type="button"'+(s.phase === 'one' ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+esc(o)+'</span>'+zahl+'</button>';
+    return '<button class="lsp-opt'+cls+'" data-lh="ow" data-i="'+i+'" type="button"'+(s.phase === 'one' ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span>'+zahl+'</button>';
   }).join('')+'</div>';
   if(s.phase === 'one'){
     var jokerFrei = !s.jokerErg || s.jokerErg.typ === 'fehler';
@@ -27561,14 +27755,14 @@ function gntSHtml(s, my){
     if(s.phase === 'frage' || s.phase === 'zu') return h + '<div class="lsp-s-gross">🙈 Nicht hinschauen!</div><p class="lsp-s-status">Die Klasse beantwortet gerade die Frage. Gleich bist du dran.</p>';
     var darf = s.phase === 'one', jokerFrei = darf && (!s.jokerErg || s.jokerErg.typ === 'fehler'), poll = darf && my.poll && my.runde === s.runde;
     var gewaehlt = my.runde === s.runde && typeof my.oneWahl === 'number' ? my.oneWahl : null;
-    h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div><div class="mio-s-opts">';
+    h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild spiel-bild-s')+'<div class="mio-s-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">';
     (s.optionen || []).forEach(function(o, i){
       var cls = '';
       if(s.phase === 'aufgeloest') cls = i === s.loesung ? ' ok' : i === s.oneWahl ? ' bad' : ' dim';
       else if(s.phase === 'fix') cls = i === s.oneWahl ? ' lock' : ' dim';
       else if(poll) cls = ' kand';
       else if(gewaehlt === i) cls = ' pick';
-      h += '<button class="mio-opt'+cls+'" data-ls="ow" data-i="'+i+'" type="button"'+(darf && gewaehlt === null ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+':</b><span>'+esc(o)+'</span></button>';
+      h += '<button class="mio-opt'+cls+'" data-ls="ow" data-i="'+i+'" type="button"'+(darf && gewaehlt === null ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+':</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span></button>';
     });
     h += '</div>';
     if(darf) h += '<div class="gnt-joker">'+GNT_JOKER.map(function(j){
@@ -27584,13 +27778,13 @@ function gntSHtml(s, my){
   }
   // Die Klasse (und die Comeback-Crew)
   if(crew) h += '<div class="gnt-crew-hinweis">🛟 Du bist in der Comeback-Crew – richtige Antworten geben trotzdem Punkte.</div>';
-  h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div><div class="mio-s-opts">';
+  h += '<div class="lsp-s-frage">'+esc(s.frage)+'</div>'+medImg(s.bild, 'spiel-bild spiel-bild-s')+'<div class="mio-s-opts'+(s.bilder ? ' med-mit-bildern' : '')+'">';
   (s.optionen || []).forEach(function(o, i){
     var cls = '';
     if(s.phase === 'aufgeloest') cls = i === s.loesung ? ' ok' : i === meine ? ' bad' : ' dim';
     else if(meine === i) cls = ' pick';
     else if(meine !== null) cls = ' dim';
-    h += '<button class="mio-opt'+cls+'" data-ls="w" data-i="'+i+'" type="button"'+(s.phase === 'frage' && meine === null ? ' data-zeit' : ' disabled')+'><b>'+MIO_BUCHST[i]+':</b><span>'+esc(o)+'</span></button>';
+    h += '<button class="mio-opt'+cls+'" data-ls="w" data-i="'+i+'" type="button"'+(s.phase === 'frage' && meine === null ? ' data-zeit' : ' disabled')+'><b>'+MIO_BUCHST[i]+':</b><span>'+medOpt(o, (s.bilder || [])[i])+'</span></button>';
   });
   h += '</div>';
   if(s.phase === 'one' || s.phase === 'fix') h += gntJokerErgHtml(s.jokerErg, s.optionen);
@@ -27685,7 +27879,7 @@ function tspSetup(art, titel, fragen){
 }
 function tspNeu(art, titel, fragen, opt){
   var sp = tsp.sp = {art:art, titel:titel, opt:opt, dran:0, pool:[], f:null, phase:'frage', text:'', konfetti:false,
-    alle:fragen.map(function(f){ return {q:f.q, a:f.a.slice(), c:f.c, st:f.st || 2, kat:f.kat || '', fix:!!f.fix}; }),
+    alle:fragen.map(function(f){ return {q:f.q, a:f.a.slice(), c:f.c, st:f.st || 2, kat:f.kat || '', fix:!!f.fix, img:f.img || '', ai:f.ai || null}; }),
     teams:TEAM_FARBEN.slice(0, opt.teams).map(function(){ return {p:0}; })};
   if(art === 'preis'){ sp.brett = preisBrett(sp.alle); sp.phase = 'brett'; sp.cur = null; }
   else if(art === 'drei'){ dreiFeldNeu(sp); tspFrageZiehen(sp); }
@@ -27695,7 +27889,7 @@ function tspNeu(art, titel, fragen, opt){
 function tspFrageMischen(f){
   var idx = f.a.map(function(x, i){ return i; });
   if(!f.fix) idx = pruefMischen(idx, Math.random);
-  return {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), kat:f.kat || '', wahl:null, gezeigt:false};
+  return {q:f.q, a:idx.map(function(i){ return f.a[i]; }), c:idx.indexOf(f.c), kat:f.kat || '', wahl:null, gezeigt:false, b:medRef(f.img), ab:medMischAi(f, idx)};
 }
 function tspFrageZiehen(sp){
   if(!sp.pool.length) sp.pool = pruefMischen(sp.alle.map(function(x, i){ return i; }), Math.random);
@@ -27751,13 +27945,13 @@ function tspKopfHtml(sp){
 }
 // Frage mit Antworten (antippbar) – oder ohne: erst Lösung zeigen, dann ✅ / ❌.
 function tspFrageHtml(f, mitAntworten){
-  var h = '<div class="tsp-frage">'+esc(f.q)+'</div>';
+  var h = '<div class="tsp-frage">'+esc(f.q)+'</div>'+medImg(f.b, 'spiel-bild');
   if(mitAntworten){
-    h += '<div class="tsp-opts">'+f.a.map(function(o, i){
+    h += '<div class="tsp-opts'+(f.ab ? ' med-mit-bildern' : '')+'">'+f.a.map(function(o, i){
       var cls = f.wahl === null ? '' : i === f.c ? ' ok' : i === f.wahl ? ' bad' : ' dim';
-      return '<button class="tsp-opt'+cls+'" data-t="antw" data-i="'+i+'" type="button"'+(f.wahl === null ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+esc(o)+'</span></button>';
+      return '<button class="tsp-opt'+cls+'" data-t="antw" data-i="'+i+'" type="button"'+(f.wahl === null ? '' : ' disabled')+'><b>'+MIO_BUCHST[i]+'</b><span>'+medOpt(o, (f.ab || [])[i])+'</span></button>';
     }).join('')+'</div>';
-  } else if(f.gezeigt) h += '<div class="tsp-loesung">'+esc(f.a[f.c])+'</div>';
+  } else if(f.gezeigt) h += '<div class="tsp-loesung">'+medOpt(f.a[f.c], (f.ab || [])[f.c])+'</div>';
   return h;
 }
 function tspTeamText(sp, i){ return sp.teams.length < 2 ? 'Die Klasse' : 'Team ' + TEAM_FARBEN[i].name; }
@@ -31733,13 +31927,14 @@ function kzmMaterialZeichnen(){
    Eine .json-Datei mit fertig vorbereitetem Material (z. B. aus einer
    Unterrichtsplanung) legt alles auf einmal in einen Ordner:
      {format:'library-material-1', titel, fach, ordner:'Name des Zielordners',
-      quizze:[{titel, text:'Quiz aus Text'} | {titel, fragen:[{q, a:[…], c, sec, st:1|2|3 (freiwillig), kat (freiwillig)}]}],
+      quizze:[{titel, text:'Quiz aus Text'} | {titel, fragen:[{q, a:[…], c, sec, st:1|2|3 (freiwillig), kat (freiwillig), img, ai:[…] (freiwillig, Bilder)}]}],
+        (img/ai/vb/rb = Bild-Verweis «m:<id>» oder https-Adresse; admin/material-import.js lädt auch lokale Bilddateien hoch)
       millionaer:[{titel, fragen:[{q, a:[2–4 Antworten], c, st: 1 leicht | 2 mittel | 3 schwer, kat:'Kategorie'}]}],
         (= Spiel-Set: auch für Bingo, Buzzer, Der grosse Preis, Drei gewinnt, Schiffe versenken; kat ist freiwillig)
       schaetzen:[{titel, fragen:[{q, w: Zahl, e:'Einheit'}]}],
       umfragen:[{titel, fragen:[{frage, optionen:[…] | modus:'janein'|'ampel'|'skala', peer}]}],
       wolken:[{frage, max, zeigen}],
-      karteikarten:[{titel, kopf:{v, r}, text:'vorne = hinten …'}],
+      karteikarten:[{titel, kopf:{v, r}, text:'vorne = hinten …'} | {titel, kopf, karten:[{v, r, vb, rb}]}],
       ... jedes Stück optional mit unterordner:'Woche 1' (wird im Zielordner angelegt)}
    Schon Vorhandenes (gleicher Typ + Titel am selben Ort) wird übersprungen —
    ein Paket lässt sich also gefahrlos nochmals importieren. */
@@ -31766,20 +31961,25 @@ function kzmPaketNorm(p){
     var fragen = Array.isArray(q.fragen) ? q.fragen.map(function(f){
       var a = (f.a || []).slice(0, 4).map(function(x){ return str(x, 120); });
       var o = {q:str(f.q), a:a, c:Math.max(0, Math.min(a.length - 1, +f.c || 0)), sec:Math.max(5, Math.min(180, +f.sec || 25))};
+      if(medRef(f.img)) o.img = medRef(f.img);
+      if(Array.isArray(f.ai) && f.ai.some(medRef)) o.ai = a.map(function(x, i){ return medRef(f.ai[i]); });
       if(+f.st >= 1 && +f.st <= 3) o.st = Math.round(+f.st);
       if(str(f.kat)) o.kat = str(f.kat, 40);
       return o;
     }) : quizAusText(q.text);
-    fragen = fragen.filter(function(f){ return f.q && f.a.filter(Boolean).length >= 2; });
+    fragen = fragen.filter(function(f){ return f.q && f.a.filter(function(x, i){ return x || (f.ai && f.ai[i]); }).length >= 2; });
     if(str(q.titel) && fragen.length) out.stuecke.push({typ:'quiz', titel:str(q.titel, 80), unter:str(q.unterordner, 60), daten:fragen});
   });
   // 💰 Wer wird Millionär: wie ein Quiz, pro Frage zusätzlich die Stufe st (1 leicht, 2 mittel, 3 schwer).
   (Array.isArray(p.millionaer) ? p.millionaer : []).forEach(function(m){
     var fragen = (Array.isArray(m.fragen) ? m.fragen : []).map(function(f){
       var roh = Array.isArray(f.a) ? f.a : [], c = Math.max(0, Math.min(roh.length - 1, +f.c || 0)), a = [], ci = -1;
-      roh.slice(0, 4).forEach(function(x, i){ var t = str(x, 140); if(!t) return; if(i === c) ci = a.length; a.push(t); });
+      var fai = Array.isArray(f.ai) ? f.ai : [], b = [];
+      roh.slice(0, 4).forEach(function(x, i){ var t = str(x, 140), r = medRef(fai[i]); if(!t && !r) return; if(i === c) ci = a.length; a.push(t); b.push(r); });
       var st = Math.round(+f.st);
       var o = {q:str(f.q, 400), a:a, c:ci, st:(st >= 1 && st <= 3) ? st : 2};
+      if(medRef(f.img)) o.img = medRef(f.img);
+      if(b.some(Boolean)) o.ai = b;
       if(str(f.kat || f.kategorie, 40)) o.kat = str(f.kat || f.kategorie, 40);
       return o;
     }).filter(function(f){ return f.q && f.c >= 0 && f.a.length >= 2; });
@@ -31802,7 +32002,7 @@ function kzmPaketNorm(p){
       daten:{frage:str(w.frage), max:Math.max(1, Math.min(5, +w.max || 3)), zeigen:w.zeigen !== false}});
   });
   (Array.isArray(p.karteikarten) ? p.karteikarten : []).forEach(function(k){
-    var karten = Array.isArray(k.karten) ? k.karten.map(function(x){ return {v:str(x.v, 200), r:str(x.r, 200)}; }).filter(function(x){ return x.v && x.r; }) : kkParse(k.text).karten;
+    var karten = Array.isArray(k.karten) ? k.karten.map(function(x){ var o = {v:str(x.v, 200), r:str(x.r, 200)}; if(medRef(x.vb)) o.vb = medRef(x.vb); if(medRef(x.rb)) o.rb = medRef(x.rb); return o; }).filter(function(x){ return x.v && x.r; }) : kkParse(k.text).karten;
     if(str(k.titel) && karten.length) out.stuecke.push({typ:'kk', titel:str(k.titel, 60), unter:str(k.unterordner, 60),
       daten:{kopf:{v:str(k.kopf && k.kopf.v, 30) || 'Vorderseite', r:str(k.kopf && k.kopf.r, 30) || 'Rückseite'}, karten:karten.slice(0, KK_MAX_KARTEN)}});
   });
@@ -41123,7 +41323,10 @@ function kkSetNorm(s){
     titel: String(s.titel || 'Karteikarten'),
     kopf: {v:String((s.kopf && s.kopf.v) || 'Vorderseite'), r:String((s.kopf && s.kopf.r) || 'Rückseite')},
     karten: (Array.isArray(s.karten) ? s.karten : []).map(function(k){
-      return {v:String((k && k.v) || ''), r:String((k && k.r) || '')};
+      var o = {v:String((k && k.v) || ''), r:String((k && k.r) || '')};
+      if(k && medRef(k.vb)) o.vb = medRef(k.vb);
+      if(k && medRef(k.rb)) o.rb = medRef(k.rb);
+      return o;
     }).filter(function(k){ return k.v && k.r; }),
     von: String(s.von || ''), vonUid: String(s.vonUid || ''), geaendert: s.geaendert || null,
     ordner: String(s.ordner || '')
@@ -41236,7 +41439,7 @@ function kkRundeBauen(set, dir, stand, limit){
   set.karten.forEach(function(k){
     var due = [], nie = [];
     dirs.forEach(function(d){
-      var key = kkKarteKey(d, k.v), b = stand.boxen[key], karte = {v:k.v, r:k.r, key:key, dir:d};
+      var key = kkKarteKey(d, k.v), b = stand.boxen[key], karte = {v:k.v, r:k.r, vb:k.vb || '', rb:k.rb || '', key:key, dir:d};
       if(!b) nie.push(karte);
       else if(!b.f || b.f <= heute) due.push(Object.assign({box:b.b || 1, f:b.f || ''}, karte));
     });
@@ -41547,6 +41750,8 @@ function kkKarteReset(){
 
 function kkVorne(k){ return k.dir === 'rv' ? k.r : k.v; }
 function kkHinten(k){ return k.dir === 'rv' ? k.v : k.r; }
+function kkVorneBild(k){ return medImg(k.dir === 'rv' ? k.rb : k.vb, 'kk-bild'); }
+function kkHintenBild(k){ return medImg(k.dir === 'rv' ? k.vb : k.rb, 'kk-bild'); }
 function kkKopfVorne(k){ return k.dir === 'rv' ? kkT.set.kopf.r : kkT.set.kopf.v; }
 function kkKopfHinten(k){ return k.dir === 'rv' ? kkT.set.kopf.v : kkT.set.kopf.r; }
 
@@ -41607,7 +41812,7 @@ function kkZeichnen(){
   var k = t.karten[t.i], wahl = t.modus === 'wahl', schreiben = t.modus === 'schreiben';
   var h = '<div class="kk-karte">' + kkComboHtml(t.combo);
   h += '<div class="kk-hinweis">Karte '+(t.i+1)+' von '+t.karten.length+' · '+esc(kkKopfVorne(k))+'</div>';
-  h += '<div class="kk-vorne">'+esc(kkVorne(k))+'</div>';
+  h += kkVorneBild(k)+'<div class="kk-vorne">'+esc(kkVorne(k))+'</div>';
   if(wahl){
     if(!t.opt) t.opt = kkWahlOptionen(k);
     h += '<div class="kk-wahl">' + t.opt.map(function(o, i){
@@ -41621,7 +41826,7 @@ function kkZeichnen(){
       h += kkAkzentLeisteHtml(t.akzente[k.dir]);
     }
     if(t.zeigen){
-      h += '<div class="kk-hinten'+(t.ergebnis === false ? ' kk-falsch' : '')+'">'+esc(kkHinten(k))+
+      h += kkHintenBild(k)+'<div class="kk-hinten'+(t.ergebnis === false ? ' kk-falsch' : '')+'">'+esc(kkHinten(k))+
         (t.ergebnis === false && t.eingabe ? '<small>Du hattest: '+esc(t.eingabe)+'</small>' : '')+'</div>';
     }
   }
@@ -41841,7 +42046,7 @@ function kkTempoNaechste(){
     if(!alt || ks.length < 2 || k.v !== alt.v) break;
   }
   var d = t.dir === 'mix' ? (Math.random() < 0.5 ? 'vr' : 'rv') : t.dir;
-  T.karte = {v:k.v, r:k.r, dir:d, key:kkKarteKey(d, k.v)};
+  T.karte = {v:k.v, r:k.r, vb:k.vb || '', rb:k.rb || '', dir:d, key:kkKarteKey(d, k.v)};
   T.opt = kkWahlOptionen(T.karte); T.zeigen = false; T.gewaehlt = null;
   kkZeichnen();
 }
@@ -41894,7 +42099,7 @@ function kkTempoZeichnen(blatt){
   h = '<div class="kk-karte">' + kkComboHtml(t.combo);
   h += '<div class="kk-tempo-kopf"><span>✅ '+T.punkte+'</span><span id="kkTempoSek">'+Math.ceil(rest / 1000)+' s</span></div>';
   h += '<div class="kk-tempo-bar"><i id="kkTempoBar" class="'+(rest < 10000 ? 'knapp' : '')+'" style="width:'+(rest / KK_TEMPO_MS * 100)+'%"></i></div>';
-  h += '<div class="kk-hinweis">'+esc(kkKopfVorne(k))+'</div><div class="kk-vorne">'+esc(kkVorne(k))+'</div>';
+  h += '<div class="kk-hinweis">'+esc(kkKopfVorne(k))+'</div>'+kkVorneBild(k)+'<div class="kk-vorne">'+esc(kkVorne(k))+'</div>';
   h += '<div class="kk-wahl">' + T.opt.map(function(o, i){
     var cls = T.zeigen ? (o.richtig ? ' ok' : i === T.gewaehlt ? ' falsch' : '') : '';
     return '<button type="button" class="kk-wahl-btn'+cls+'" data-tw="'+i+'"'+(T.zeigen ? ' disabled' : '')+'><small>'+(i+1)+'</small>'+esc(o.text)+'</button>';
@@ -41997,12 +42202,39 @@ function openKkEditor(set, subject, onDone, ordner){
   h += '<p class="kk-ed-info">Vorder- und Rückseite mit <b>=</b>, Strichpunkt, Tabulator oder « – » trennen. Eine Liste aus Word oder Excel kannst du direkt hineinkopieren. Mehrere gültige Antworten mit <b>/</b> trennen (z.B. «house = Haus / Gebäude»).</p>';
   h += '<textarea class="modal-input" id="kkEdText" rows="12" spellcheck="false" placeholder="house = Haus&#10;to run = rennen / laufen&#10;beautiful = schön">'+esc(neu ? '' : kkText(set))+'</textarea>';
   h += '<p class="kk-ed-info" id="kkEdZahl"></p>';
+  h += '<details class="kk-ed-bilder" id="kkEdBilderBox"'+(neu || !set.karten.some(function(k){ return k.vb || k.rb; }) ? '' : ' open')+'><summary>🖼️ Bilder zu den Karten (freiwillig)</summary>'+
+    '<p class="kk-ed-info">Pro Karte ein Bild für die Vorder- und/oder Rückseite: anklicken, mit ⌘V einfügen oder hineinziehen. Das Bild hängt am Text der Vorderseite.</p><div id="kkEdBilder"></div></details>';
   h += '<div class="modal-actions">'+
     (neu ? '' : '<button class="btn btn-danger btn-sm" id="kkEdDel" type="button">Löschen</button>')+
     '<button class="btn btn-ghost btn-sm" id="kkEdCancel" type="button">Abbrechen</button>'+
     '<button class="btn btn-primary btn-sm" id="kkEdSave" type="button">Speichern</button></div>';
   openModal(h, 'pr-modal pr-modal-breit');
   kzmAblageVerdrahten();
+  // Bilder pro Karte, über den Text der Vorderseite zugeordnet (der Text wird bei jeder Eingabe neu gelesen).
+  var bilder = {};
+  if(!neu) set.karten.forEach(function(k){ if(k.vb || k.rb) bilder[k.v] = {vb:k.vb || '', rb:k.rb || ''}; });
+  var bildKarten = [];
+  function bilderZeichnen(){
+    var host = document.getElementById('kkEdBilder');
+    if(!host) return;
+    bildKarten = kkParse(document.getElementById('kkEdText').value).karten;
+    host.innerHTML = bildKarten.length ? bildKarten.map(function(k, i){
+      var b = bilder[k.v] || {};
+      return '<div class="kk-ed-bild"><span class="kk-ed-bild-text">'+esc(k.v)+' = '+esc(k.r)+'</span>'+
+        medFeldHtml('kv'+i, b.vb, true)+medFeldHtml('kr'+i, b.rb, true)+'</div>';
+    }).join('') : '<p class="kk-ed-info">Zuerst oben Karten eintragen.</p>';
+  }
+  var bildTimer = null;
+  document.getElementById('kkEdText').addEventListener('input', function(){ clearTimeout(bildTimer); bildTimer = setTimeout(bilderZeichnen, 400); });
+  bilderZeichnen();
+  medEditor(document.getElementById('kkEdBilder'), function(key, ref){
+    var m = /^k([vr])(\d+)$/.exec(key), k = m ? bildKarten[+m[2]] : null;
+    if(k && ref !== undefined){
+      var b = bilder[k.v] = bilder[k.v] || {vb:'', rb:''};
+      b[m[1] === 'v' ? 'vb' : 'rb'] = ref;
+    }
+    bilderZeichnen();
+  });
 
   function zahl(){
     var p = kkParse(document.getElementById('kkEdText').value);
@@ -42038,7 +42270,12 @@ function openKkEditor(set, subject, onDone, ordner){
       fach: fach, titel: titel,
       kopf: {v:document.getElementById('kkEdKopfV').value.trim() || 'Vorderseite',
              r:document.getElementById('kkEdKopfR').value.trim() || 'Rückseite'},
-      karten: p.karten,
+      karten: p.karten.map(function(k){
+        var b = bilder[k.v], o = {v:k.v, r:k.r};
+        if(b && medRef(b.vb)) o.vb = medRef(b.vb);
+        if(b && medRef(b.rb)) o.rb = medRef(b.rb);
+        return o;
+      }),
       ordner: ab.ordner || '',
       von: (state.profile && state.profile.displayName) || '',
       vonUid: (state.user && state.user.uid) || '',

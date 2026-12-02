@@ -829,6 +829,22 @@ service cloud.firestore {
       allow delete: if isJan();
     }
 
+    // 🖼️ Bilder zu Quiz-Fragen, Spiel-Sets und Karteikarten: medien/{id} = {src:<data-URL>, vonUid, am}.
+    // Kein Firebase Storage – ein Bild = ein Dokument (verkleinert, < 950 000 Zeichen). Lesen alle mit
+    // Rolle (die Schülergeräte zeigen die Bilder im Live-Quiz), anlegen Lehrpersonen, nie ändern.
+    match /medien/{mid} {
+      allow read: if hatRolle();
+      allow create: if isTeacher()
+        && request.resource.data.keys().hasOnly(['src', 'vonUid', 'am'])
+        && request.resource.data.vonUid == request.auth.uid
+        && request.resource.data.src is string
+        && request.resource.data.src.size() > 30
+        && request.resource.data.src.size() <= 950000;
+      allow update: if false;
+      // Separat: bei einem delete ist request.resource null.
+      allow delete: if isJan() || (isTeacher() && resource.data.vonUid == request.auth.uid);
+    }
+
     // 🐦 Earlybird (Nachsitzen Mittwochmorgen, ganze Schule): earlybird/{datum}_{uid}
     // = {datum, uid, name, nachname, klasse, vonUid, vonName, anwesend, am}.
     // Lehrpersonen und der Zivi (zuständig) tragen ein/aus und haken ab, Schüler:innen lesen nur den

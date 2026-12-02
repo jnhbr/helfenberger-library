@@ -16,11 +16,37 @@
  * Vorhandenes wird übersprungen: gleicher Typ + Titel am selben Ort, oder dasselbe Stück
  * (Titel + Inhalt) irgendwo im Fach (z. B. nach dem Verschieben in einen Unterordner).
  * Schreibt nur mit --ja.
+ *
+ * 🖼️ Bilder (02.12.2026): pro Frage freiwillig img (Bild zur Frage) und ai:[Bild A, B, C, D]
+ * (auch «bild»/«bilder»), bei Karteikarten-Karten vb/rb. Erlaubt sind Verweise «m:<id>»,
+ * https-Adressen oder LOKALE Bilddateien (Pfad absolut oder relativ zur Paket-Datei) – diese
+ * werden mit --ja verkleinert (sips) und in die Sammlung medien hochgeladen.
  */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { starten } = require('./_firebase');
+
+// 🖼️ Lokale Bilddateien im Paket finden (img/ai/bild/bilder bei Fragen, vb/rb bei Karten).
+const istLokal = v => typeof v === 'string' && v.trim() && !/^(m:|https:\/\/|data:image\/)/.test(v.trim());
+function bilderSammeln(roh, basis){
+  const liste = [];
+  const nimm = (obj, key) => {
+    if(!istLokal(obj[key])) return;
+    const pfad = path.resolve(basis, obj[key].trim().replace(/^~/, process.env.HOME));
+    if(!fs.existsSync(pfad)) throw new Error('Bild fehlt: ' + pfad);
+    liste.push({ obj, key, pfad });
+  };
+  [].concat(roh.quizze || [], roh.millionaer || []).forEach(q => (Array.isArray(q.fragen) ? q.fragen : []).forEach(f => {
+    if(f.bild && !f.img) f.img = f.bild;
+    if(f.bilder && !f.ai) f.ai = f.bilder;
+    nimm(f, 'img');
+    if(Array.isArray(f.ai)) f.ai.forEach((x, i) => nimm(f.ai, i));
+  }));
+  (roh.karteikarten || []).forEach(k => (Array.isArray(k.karten) ? k.karten : []).forEach(x => { nimm(x, 'vb'); nimm(x, 'rb'); }));
+  return liste;
+}
+const { bildAlsDataUrl, bilderHochladen } = require('./_bilder');
 
 function arg(name){ const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : null; }
 const JA = process.argv.includes('--ja');
@@ -42,7 +68,7 @@ function appFunktionen(){
   const ctx = {};
   vm.createContext(ctx);
   vm.runInContext([vari('UMFRAGE_MODI'), vari('UMFRAGE_MAX_FRAGEN'), vari('KK_MAX_KARTEN'), vari('KK_MAX_SETS'),
-    vari('LMVZ_SUBJECT'), fn('quizAusText'), fn('kkParse'), fn('schaetzZahl'), fn('schaetzNorm'), fn('kzmPaketNorm'), fn('umfrageFragen'), fn('kzmInhaltSig'), fn('lmvzBuild'), fn('kzmLmvzAblage')].join('\n'), ctx);
+    vari('LMVZ_SUBJECT'), fn('medRef'), fn('quizAusText'), fn('kkParse'), fn('schaetzZahl'), fn('schaetzNorm'), fn('kzmPaketNorm'), fn('umfrageFragen'), fn('kzmInhaltSig'), fn('lmvzBuild'), fn('kzmLmvzAblage')].join('\n'), ctx);
   return ctx;
 }
 
@@ -50,7 +76,10 @@ function appFunktionen(){
   const klasse = arg('klasse'), datei = arg('datei');
   if(!klasse || !datei){ console.log('Aufruf: --klasse G3b --datei paket.json [--fach deutsch] [--ordner "Name"] [--in "Übergeordneter Ordner"] [--ja]'); process.exit(1); }
   const APP = appFunktionen();
-  const pk = APP.kzmPaketNorm(JSON.parse(fs.readFileSync(path.resolve(datei.replace(/^~/, process.env.HOME)), 'utf8')));
+  const rohPfad = path.resolve(datei.replace(/^~/, process.env.HOME));
+  const roh = JSON.parse(fs.readFileSync(rohPfad, 'utf8'));
+  const lokaleBilder = bilderSammeln(roh, path.dirname(rohPfad));
+  let pk = APP.kzmPaketNorm(roh);
   const fach = arg('fach') || pk.fach;
   const ordnerName = arg('ordner') || pk.ordner;
   if(!fach) throw new Error('Kein Fach – im Paket «fach» setzen oder --fach angeben.');
@@ -115,7 +144,14 @@ function appFunktionen(){
   plan.forEach(p => console.log('  ' + (p.doppelt ? '↷ schon da  ' : '＋ neu      ') + ICON[p.typ] + ' ' + p.titel + (p.unter ? '   → ' + ortName(p.ort) : '')));
   const neu = plan.filter(p => !p.doppelt);
   if(sets.length + neu.filter(p => p.typ === 'kk').length > APP.KK_MAX_SETS) throw new Error('Mehr als ' + APP.KK_MAX_SETS + ' Karteikarten-Sets in der Klasse – zuerst alte löschen.');
+  if(lokaleBilder.length) console.log('🖼️  ' + new Set(lokaleBilder.map(b => b.pfad)).size + ' lokale Bilddatei(en) – werden mit --ja hochgeladen.');
   if(!JA){ console.log('\n' + neu.length + ' neu, ' + (plan.length - neu.length) + ' übersprungen. Nur Vorschau – zum Importieren denselben Befehl mit --ja.'); return; }
+  if(lokaleBilder.length){
+    await bilderHochladen(lokaleBilder, db, TS, jan.uid);
+    // Mit den Verweisen neu aufbereiten und die Daten der geplanten Stücke ersetzen (gleiche Reihenfolge).
+    const pk2 = APP.kzmPaketNorm(roh);
+    plan.forEach((p, i) => { if(pk2.stuecke[i]) p.daten = pk2.stuecke[i].daten; });
+  }
 
   const batch = db.batch();
   neueOrdner.forEach(f => batch.set(kref.collection('folders').doc(f.id), { subject:f.subject, parentId:f.parentId, name:f.name, order:f.order, createdAt:TS, createdBy:jan.uid }));
