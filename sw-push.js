@@ -72,10 +72,20 @@ function networkFirst(request){
     }
     return res;
   }).catch(function(){
+    // Nie die App-Hülle als Ersatz für eine andere Seite liefern (02.12.2026): sonst startete
+    // die ganze Library z.B. unter geometrie-koerper/ im Werkzeug-Rahmen, lud dort ihre
+    // app/-Dateien vom falschen Ort und brach ab (Fehler-Log «reading 'aktiv'»).
     return caches.match(request).then(function(hit){
-      return hit || caches.match(SHELL);
+      return hit || offlineSeite();
     });
   });
+}
+function offlineSeite(){
+  return new Response('<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keine Verbindung</title></head>' +
+    '<body style="font-family:system-ui,sans-serif;text-align:center;padding:40px 16px;color:#333">' +
+    '<p style="font-size:1.2em">📡 Keine Verbindung – die Seite konnte nicht geladen werden.</p>' +
+    '<button onclick="location.reload()" style="font-size:1em;padding:8px 18px;border-radius:8px;border:1px solid #999;background:#fff;cursor:pointer">🔄 Nochmals versuchen</button>' +
+    '</body></html>', { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
 // Ablegen im Cache; bei «…?v=<stempel>» die älteren Fassungen derselben Datei entfernen.

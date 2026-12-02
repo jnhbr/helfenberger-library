@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=0f36456424">
+<link rel="stylesheet" href="app/stil.css?v=0497aa4022">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=720602c63e" defer></script>
+<script src="app/neuigkeiten.js?v=1a35ed9565" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -73,6 +73,26 @@ import {
   connectFirestoreEmulator, waitForPendingWrites, disableNetwork, enableNetwork, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
+
+/* Absicherung (02.12.2026, Fehler-Log «NEUIGKEITEN is not defined»): Lädt app/daten.js oder
+   app/neuigkeiten.js nicht (langsames Schulnetz, Hülle aus dem Cache mit altem Stempel), fehlen
+   die Namen und jede Stelle, die sie braucht, wirft. Dann leere Platzhalter setzen und die Datei
+   einmal ohne Cache nachladen; sobald sie da ist, gelten ihre echten Werte (globale Namen werden
+   bei jedem Zugriff neu aufgelöst). */
+(function appDatenSichern(){
+  function sichern(datei, da, platzhalter){
+    if(da) return;
+    Object.keys(platzhalter).forEach(function(n){ if(!(n in window)) window[n] = platzhalter[n]; });
+    console.warn('Library: ' + datei + ' fehlte, wird nachgeladen');
+    var s = document.createElement('script');
+    s.src = datei + '?neu=' + Date.now();
+    document.head.appendChild(s);
+  }
+  sichern('app/daten.js', typeof ENERGIZER !== 'undefined' && typeof EN_LISTEN !== 'undefined', {
+    KIB_WISSEN:[], ENERGIZER:[], SIM_KATALOG:[], MT_B_SKELETT_FIG:[], MT_B_ORGAN_FIG:[], HL_I18N_ROH:[],
+    MT_B_HIRN_SCHNITT_FIG:[], EN_LISTEN:{}, MT_B_HIRN_SEITE_FIG:[] });
+  sichern('app/neuigkeiten.js', typeof NEUIGKEITEN !== 'undefined', { NEUIGKEITEN:[] });
+})();
 /* =====================================================================
    FIREBASE CONFIG — replace with your own project's web config.
    Firebase Console -> Project settings -> "Your apps" -> Web app -> SDK setup.
@@ -17567,6 +17587,10 @@ function switchBeamerTab(tab){
     b.classList.toggle('kz-tab-on', b.getAttribute('data-tab') === tab);
   });
   var stage = root.querySelector('#kzStage');
+  // 🎨 Eigener Hintergrund pro Werkzeug (die Stille Safari hat ihre eigene Welt).
+  root.classList.remove('kz-bg', 'kz-bg-ruhe', 'kz-bg-dran', 'kz-bg-wuerfel', 'kz-bg-rad');
+  var bg = tab === 'ruhe' ? (ruheModus() === 'safari' ? '' : 'ruhe') : tab;
+  if(bg) root.classList.add('kz-bg', 'kz-bg-' + bg);
   if(tab === 'dran'){ mountWerIstDran(stage); return; }
   if(tab === 'wuerfel'){ mountWuerfel(stage); return; }
   if(tab === 'rad'){ mountGlueck(stage); return; }
@@ -20325,7 +20349,7 @@ function openLiveKlasse(resource){
     liveKlasse.overlay = null;
     liveKlasse.repaint = null;
     clearInterval(liveKlasse.ticker);
-  }, 'kz-overlay-live');
+  }, 'kz-overlay-live kz-bg kz-bg-altnau');
 
   var root = liveKlasse.overlay.el;
   root.querySelector('#lkClose').addEventListener('click', function(){ liveKlasse.overlay.close(); });
@@ -28631,7 +28655,7 @@ function openGruppen(){
   html += mitKnopfHtml('grMit');
   html += '<button class="kz-close" id="grClose" type="button" title="Schliessen (Esc)">✕</button></div>';
   html += '<div class="kz-stage" id="grStage"><div class="qh-sub">Wird geladen …</div></div>';
-  gruppen.overlay = openOverlay(html, function(){ gruppen.overlay = null; }, 'kz-overlay-beamer kz-frei');
+  gruppen.overlay = openOverlay(html, function(){ gruppen.overlay = null; }, 'kz-overlay-beamer kz-frei kz-bg kz-bg-gruppen');
   gruppen.overlay.el.querySelector('#grClose').addEventListener('click', function(){ gruppen.overlay.close(); });
   mitKnopfVerdrahten(gruppen.overlay.el.querySelector('#grMit'), function(){
     mitRoster().then(function(list){
@@ -32749,7 +32773,7 @@ function tlQr(){
     if(!qr) return;
     var t = txt.value.trim();
     var ov = openOverlay('<div class="kz-bar"><div class="kz-bar-spacer"></div><button class="kz-close" type="button" title="Schliessen (Esc)">✕</button></div>'+
-      '<div class="kz-stage tl-qr-stage"><canvas></canvas><div class="tl-qr-text">'+esc(t)+'</div></div>', null);
+      '<div class="kz-stage tl-qr-stage"><canvas></canvas><div class="tl-qr-text">'+esc(t)+'</div></div>', null, 'kz-bg kz-bg-altnau');
     tlQrMalen(ov.el.querySelector('canvas'), qr, 1400);
     ov.el.querySelector('.kz-close').addEventListener('click', function(){ ov.close(); });
   });

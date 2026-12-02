@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-02-werkzeug-hintergruende', datum:'2026-12-02', fuer:'alle', text:'🎨 Neue Hintergründe: Ruhephase am Bodensee, «Wer ist dran?» an der Wandtafel, Würfel auf dem Spieltisch, Glücksrad auf dem Jahrmarkt und Gruppen an der Pinnwand.'},
   {id:'2026-12-02-quiz-bilder', datum:'2026-12-02', fuer:'alle', text:'🖼️ Quizze, Spiele und Karteikarten können jetzt Bilder und Grafiken haben – bei der Frage und bei den Antworten.'},
   {id:'2026-12-02-quiz-bilder-lp', datum:'2026-12-02', fuer:'lehrer', text:'🖼️ Bilder in Quiz, Spiel-Sets und Karteikarten: im Editor pro Frage und pro Antwort ein Bild – anklicken, mit ⌘V einfügen (z. B. Screenshot) oder hineinziehen. Freiwillig.'},
   {id:'2026-12-01-passwort-laenger-lp', datum:'2026-12-01', fuer:'lehrer', text:'🔑 Passwort zurücksetzen: Neue Passwörter sind jetzt länger (zwei Wörter und drei Ziffern).'},
