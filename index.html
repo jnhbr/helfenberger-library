@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=0497aa4022">
+<link rel="stylesheet" href="app/stil.css?v=c3e8e96a88">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=1a35ed9565" defer></script>
+<script src="app/neuigkeiten.js?v=802101763b" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -35167,9 +35167,13 @@ function pruefResultatFrisch(p, tage){
 function pruefById(id){ return pruef.list.find(function(p){ return p.id === id; }) || null; }
 // Fach der Prüfung (Fach der Übung, sonst Fach im Notenrechner) — für Fach-Gäste.
 function pruefFach(p){ return (p && (p.subject || p.fach)) || ''; }
+// ⏸ Zurückgehalten (p.zurueck = [uid]): die Person schreibt später (bereit/krank) und bekommt die
+// Prüfung erst, wenn die Lehrperson sie im Monitor dazuschaltet. Wer schon begonnen hat, behält sie.
+function pruefZurueck(p, uid){ return !!(p && uid && Array.isArray(p.zurueck) && p.zurueck.indexOf(uid) >= 0); }
 // Prüfung nur für eine 👥 Gruppe (p.mitglieder): die anderen sehen sie gar nicht.
 function pruefFuerMich(p){
   if(state.user && Array.isArray(p.ausgeschlossen) && p.ausgeschlossen.indexOf(state.user.uid) >= 0) return false;   // 🚪 Nicht dabei
+  if(state.user && pruefZurueck(p, state.user.uid) && !(pruef.mine && pruef.mine[p.id])) return false;   // ⏸ wartet: schreibt später
   return !Array.isArray(p.mitglieder) || !state.user || p.mitglieder.indexOf(state.user.uid) >= 0;
 }
 // Eigene Teilnahme sofort lokal nachführen: die Prüfungsliste und die eigene
@@ -39149,7 +39153,8 @@ function pruefDocx(D, cfg, mitL, logo, pngs){
     ]})]});
   }
   var kinder = [kopf, P({spacing:{after:200, line:240, lineRule:'auto'}}), meta, P({spacing:{after:160, line:240, lineRule:'auto'}})];
-  cfg.aufgaben.forEach(function(a, i){ kinder.push(aufgabe(a, i)); });
+  // Luft zwischen den Aufgaben (sonst kleben Tabelle und nächster Titel aneinander).
+  cfg.aufgaben.forEach(function(a, i){ if(i) kinder.push(P({spacing:{after:200, line:240, lineRule:'auto'}})); kinder.push(aufgabe(a, i)); });
   kinder.push(P({spacing:{after:280, line:240, lineRule:'auto'}}));
   return new D.Document({
     styles:{default:{document:{run:{font:'Calibri', size:22, color:'000000'}, paragraph:{spacing:{line:360, lineRule:'auto'}}}}},
@@ -39190,7 +39195,7 @@ function pruefDruckHtml(cfg, mitL, bilder){
     '.kopf td{vertical-align:middle;padding:0;} .kopf .logo{width:4.2cm;} .kopf td + td{padding-left:10pt;}' +
     '.k1{font-size:10pt;margin-bottom:1pt;} .k2{font-size:15pt;font-weight:bold;margin-bottom:1pt;}' +
     '.meta{margin:10pt 0 8pt;} .meta th,.meta td{border:0.5pt solid #000;padding:4pt 5pt;width:25%;text-align:left;} .meta th{background:#F2F2F2;line-height:1.15;} .meta td{height:17pt;}' +
-    '.auf{break-inside:avoid;page-break-inside:avoid;} .atitel{display:flex;justify-content:space-between;gap:10pt;} .atitel b{font-size:12pt;} .atitel i{white-space:nowrap;}' +
+    '.auf{break-inside:avoid;page-break-inside:avoid;} .auf + .auf{margin-top:18pt;} .atitel{display:flex;justify-content:space-between;gap:10pt;} .atitel b{font-size:12pt;} .atitel i{white-space:nowrap;}' +
     '.opt{margin-top:3pt;} .tab th,.tab td{border:0.5pt solid #000;padding:4pt 5pt;line-height:1.15;text-align:left;vertical-align:middle;} .tab th{background:#F2F2F2;} .tab td{height:20pt;}' +
     '.bild{margin:6pt 0 3pt;max-width:100%;} .bild svg{width:100%;height:auto;display:block;}' +
     '.l{color:#' + PRUEF_LOESUNG_FARBE + ';} .lz{margin:3pt 0 2pt;line-height:1.15;}' +
@@ -39431,6 +39436,7 @@ function pruefMonitorKoerper(p, teil, roster, anzahl){
     r.st = st; r.erg = pruefErgebnis(p, r.t);
     if(st.cls === 'ab'){ z.ab++; if(r.erg){ var n = pruefNoteVon(p, r.t, r.erg.punkte, r.erg.max); if(n != null) notenListe.push(n); } }
     else if(st.cls === 'gesperrt') z.gesperrt++;
+    else if(st.cls === 'zurueck'){ z.nix++; z.zurueck = (z.zurueck || 0) + 1; }
     else if(st.cls === 'nix' || st.cls === 'warte') z.nix++;
     else z.laeuft++;
   });
@@ -39450,7 +39456,14 @@ function pruefMonitorKoerper(p, teil, roster, anzahl){
   h += '<div class="pr-zahlen">'+(pruefWartet(p) ? '<div><b>'+z.warte+'</b><span>im Warteraum</span></div>' : '')+'<div><b>'+z.laeuft+'</b><span>schreiben</span></div><div class="'+(z.gesperrt ? 'alarm' : '')+'"><b>'+z.gesperrt+'</b><span>gesperrt</span></div>'+
     '<div><b>'+z.ab+'</b><span>abgegeben</span></div><div><b>'+z.nix+'</b><span>nicht gestartet</span></div><div><b>'+(schnitt == null ? '–' : schnitt.toFixed(2))+'</b><span>Schnitt</span></div></div>';
   if(z.gesperrt > 1) h += '<div class="back-row"><button class="btn btn-primary btn-sm" data-a="alleEntsperren" type="button">🔓 Alle '+z.gesperrt+' entsperren</button></div>';
-  var rang = {gesperrt:0, weg:1, frei:2, laeuft:3, ab:4, warte:5, nix:6};
+  if(pruefArt(p) !== 'sikore' || p.modus !== 'papier'){
+    var offenOhne = rows.filter(function(r){ return !r.t && !pruefZurueck(p, r.uid); }).length;
+    h += '<div class="back-row" style="align-items:center;gap:8px;flex-wrap:wrap;">'+
+      (offenOhne ? '<button class="btn btn-ghost btn-sm" data-a="alleZurueck" type="button" title="Alle, die noch nicht begonnen haben, warten. Danach mit ▶ einzeln dazuschalten, wer heute schreibt.">⏸ Alle zurückhalten</button>' : '')+
+      (z.zurueck ? '<button class="btn btn-ghost btn-sm" data-a="alleOffen" type="button" title="Alle Wartenden bekommen die Prüfung (sobald sie freigegeben ist)">▶ Alle '+z.zurueck+' dazuschalten</button>' : '')+
+      '<small style="opacity:.75;">⏸ = schreibt später (z. B. noch nicht bereit oder krank) · ▶ = darf jetzt schreiben'+(p.status === 'offen' ? ', bekommt die Prüfung sofort' : ', sobald du freigibst')+'</small></div>';
+  }
+  var rang = {gesperrt:0, weg:1, frei:2, laeuft:3, ab:4, warte:5, nix:6, zurueck:7};
   rows.sort(function(a,b){ return (rang[a.st.cls] - rang[b.st.cls]) || a.name.localeCompare(b.name, 'de'); });
   h += '<div class="pr-tabelle">';
   rows.forEach(function(r){
@@ -39464,6 +39477,9 @@ function pruefMonitorKoerper(p, teil, roster, anzahl){
     if(t && t.status === 'gesperrt') h += '<button class="btn btn-primary btn-sm" data-e="'+esc(r.uid)+'" type="button">🔓 Entsperren</button>';
     if(t && t.status === 'abgegeben' && r.erg) h += '<button class="btn btn-ghost btn-sm" data-d="'+esc(r.uid)+'" type="button">Details</button>';
     if(t) h += '<button class="btn btn-ghost btn-sm" data-r="'+esc(r.uid)+'" type="button" title="Teilnahme löschen — die Person kann neu beginnen">↺</button>';
+    if(!t) h += pruefZurueck(p, r.uid)
+      ? '<button class="btn btn-primary btn-sm" data-zo="'+esc(r.uid)+'" type="button" title="Dazuschalten: bekommt die Prüfung'+(p.status === 'offen' ? ' sofort' : ' beim Freigeben')+'">▶</button>'
+      : '<button class="btn btn-ghost btn-sm" data-zh="'+esc(r.uid)+'" type="button" title="Schreibt noch nicht (später oder krank): bekommt die Prüfung erst, wenn du sie mit ▶ dazuschaltest">⏸</button>';
     if(!t || t.status !== 'abgegeben') h += '<button class="btn btn-ghost btn-sm" data-x="'+esc(r.uid)+'" type="button" title="Schreibt die Prüfung nicht mit: Person wird aus der Prüfung genommen, kann wieder in die Library und bekommt keine Note">🚪</button>';
     h += '</div></div>';
   });
@@ -39533,6 +39549,7 @@ function pruefMonitorZeichnen(){
 // Wie pruefTeilStatus, aber wer noch keine Teilnahme hat, kann im Warteraum sein.
 function pruefTeilStatusMitWarte(p, r){
   var st = pruefTeilStatus(r.t);
+  if(st.cls === 'nix' && pruefZurueck(p, r.uid)) return {cls:'zurueck', txt:'⏸ wartet, schreibt später'};
   if(st.cls !== 'nix' || !pruefWartet(p)) return st;
   var w = pruefImWarteraum(p.id, r.uid);
   if(!w) return {cls:'nix', txt:'⚪ nicht im Warteraum'};
@@ -39588,6 +39605,7 @@ function pruefPipZeichnen(){
   var liste = pruefMonitorZeilen(p, teil, roster).map(function(r){
     var t = r.t, st = pruefTeilStatusMitWarte(p, r), art = 'grau', info = '';
     if(st.cls === 'warte'){ z0++; return {name:r.name, art:'gruen', info:'⏳ Warteraum'}; }
+    if(st.cls === 'zurueck') return {name:r.name, art:'grau', info:'⏸ wartet'};
     if(st.cls === 'gesperrt'){ art = 'rot'; info = '🔒 gesperrt'; z.gesperrt++; }
     else if(st.cls === 'weg'){ art = 'orange'; info = 'keine Verbindung'; z.laeuft++; }
     else if(st.cls === 'frei'){ art = 'orange'; info = 'entsperrt'; z.laeuft++; }
@@ -39730,6 +39748,16 @@ function pruefMonitorVerdrahten(p0){
     var xu = b.getAttribute('data-x'), wu = b.getAttribute('data-w');
     var teil = pruef.teil[p.id] || {};
     if(wu){ updateDoc(pruefRef(p.id), {ausgeschlossen:arrayRemove(wu)}).then(function(){ toast('Wieder dabei.'); }).catch(pruefFehler); return; }
+    var zuU = b.getAttribute('data-zh'), zoU = b.getAttribute('data-zo');
+    if(zuU){ updateDoc(pruefRef(p.id), {zurueck:arrayUnion(zuU)}).then(function(){ toast('⏸ Wartet – bekommt die Prüfung erst mit ▶.'); }).catch(pruefFehler); return; }
+    if(zoU){ updateDoc(pruefRef(p.id), {zurueck:arrayRemove(zoU)}).then(function(){ toast(p.status === 'offen' ? '▶ Dazugeschaltet – die Prüfung erscheint jetzt.' : '▶ Bekommt die Prüfung beim Freigeben.'); }).catch(pruefFehler); return; }
+    if(a === 'alleZurueck' || a === 'alleOffen'){
+      var rosterZ = pruefRosterFuer(p);
+      if(!rosterZ){ toast('Klasse wird noch geladen …'); return; }
+      var neu = a === 'alleOffen' ? [] : pruefMonitorZeilen(p, teil, rosterZ).filter(function(r){ return !r.t; }).map(function(r){ return r.uid; });
+      updateDoc(pruefRef(p.id), {zurueck:neu}).then(function(){ toast(a === 'alleOffen' ? '▶ Alle dazugeschaltet.' : '⏸ '+neu.length+' warten. Schalte mit ▶ dazu, wer schreibt.'); }).catch(pruefFehler);
+      return;
+    }
     if(xu){
       uiConfirm('Nicht dabei?', (teil[xu] && teil[xu].name || 'Die Person')+' schreibt diese Prüfung nicht mit: wird aus der Prüfung genommen, ist nicht mehr gesperrt, kommt wieder in die Library und bekommt keine Note.', 'Aus Prüfung nehmen', function(){
         writeBatch().update(pruefRef(p.id), {ausgeschlossen:arrayUnion(xu)}).delete(teilRef(p.id, xu)).delete(pruefNoteRef(xu, p.id)).commit().then(function(){ toast('🚪 Aus der Prüfung genommen.'); }).catch(pruefFehler);
