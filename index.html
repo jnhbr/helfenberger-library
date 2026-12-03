@@ -68,7 +68,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
-  getFirestore, doc, getDoc, getDocFromServer, getDocFromCache, getDocs, getDocsFromServer, collection, query, where, limit as fsLimit, onSnapshot, serverTimestamp, increment,
+  getFirestore, doc, getDoc as fsGetDoc, getDocFromServer as fsGetDocFromServer, getDocFromCache, getDocs as fsGetDocs, getDocsFromServer as fsGetDocsFromServer, collection, query, where, limit as fsLimit, onSnapshot as fsOnSnapshot, serverTimestamp, increment,
   setDoc as fsSetDoc, updateDoc as fsUpdateDoc, deleteDoc as fsDeleteDoc, writeBatch as fsWriteBatch, Bytes, deleteField, arrayUnion, arrayRemove,
   connectFirestoreEmulator, waitForPendingWrites, disableNetwork, enableNetwork, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
@@ -330,7 +330,7 @@ function fehlerMelden(quelle, err, zusatz){
     if(fehlerGesendet >= FEHLER_MAX) return;
     var u = auth.currentUser;
     if(!u) return;
-    var msg = ((zusatz ? zusatz + ' ' : '') + fehlerText(err)).trim().slice(0, 1000);
+    var msg = ((zusatz ? zusatz + ' ' : '') + fehlerText(err) + (err && err.pfad ? ' · Pfad: ' + err.pfad : '')).trim().slice(0, 1000);
     var stack = String((err && err.stack) || '').slice(0, 4000);
     if(!msg || FEHLER_IGNORIEREN.test(msg) || /extension:\/\//.test(stack)) return;
     // Direkt nach einer Anmeldung: abgelehnte Zugriffe erst zurückhalten, bis tokenNachlauf()
@@ -727,16 +727,44 @@ function klasseWriteGuard(refs){
   });
   return klasseGuard.pending;
 }
-function setDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsSetDoc.apply(null, a); }); }
-function updateDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsUpdateDoc.apply(null, a); }); }
-function deleteDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsDeleteDoc.apply(null, a); }); }
+/* 🐞 Pfad im Fehlerprotokoll (03.12.2026, Dian G2b: ein «permission-denied» ohne jeden Hinweis,
+   welcher Zugriff es war). Lese- und Schreibzugriffe hängen bei einem Fehler den Firestore-Pfad
+   als err.pfad an, fehlerMelden schreibt ihn in die Meldung. Sonst ändert sich nichts. */
+function refPfad(r){
+  try{
+    if(!r) return '';
+    if(typeof r.path === 'string') return r.path;
+    var q = r._query, seg = q && q.path && q.path.segments;
+    if(seg) return seg.join('/') + (q.filters && q.filters.length ? ' (Abfrage)' : '');
+  }catch(e){}
+  return '';
+}
+function pfadMarke(r){ return function(err){ try{ if(err && typeof err === 'object' && !err.pfad) err.pfad = refPfad(r); }catch(e){} throw err; }; }
+function getDoc(r){ return fsGetDoc.apply(null, arguments).catch(pfadMarke(r)); }
+function getDocFromServer(r){ return fsGetDocFromServer.apply(null, arguments).catch(pfadMarke(r)); }
+function getDocs(r){ return fsGetDocs.apply(null, arguments).catch(pfadMarke(r)); }
+function getDocsFromServer(r){ return fsGetDocsFromServer.apply(null, arguments).catch(pfadMarke(r)); }
+function onSnapshot(r){
+  var a = Array.prototype.slice.call(arguments), fns = [];
+  a.forEach(function(x, i){ if(typeof x === 'function') fns.push(i); });
+  var mark = function(cb){ return function(err){ try{ if(err && typeof err === 'object' && !err.pfad) err.pfad = refPfad(r); }catch(e){} return cb.apply(this, arguments); }; };
+  if(fns.length >= 2) a[fns[1]] = mark(a[fns[1]]);
+  else if(!fns.length){
+    var ob = a.filter(function(x, i){ return i > 0 && x && typeof x === 'object' && typeof x.error === 'function'; })[0];
+    if(ob){ var i0 = a.indexOf(ob), kopie = Object.assign({}, ob); kopie.error = mark(ob.error); a[i0] = kopie; }
+  }
+  return fsOnSnapshot.apply(null, a);
+}
+function setDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsSetDoc.apply(null, a); }).catch(pfadMarke(ref)); }
+function updateDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsUpdateDoc.apply(null, a); }).catch(pfadMarke(ref)); }
+function deleteDoc(ref){ var a = arguments; if(leitungBlockiert([ref])) return leitungNurAnsicht(); return klasseWriteGuard([ref]).then(function(){ return undoMerken([ref]); }).then(function(){ return fsDeleteDoc.apply(null, a); }).catch(pfadMarke(ref)); }
 function writeBatch(){
   var b = fsWriteBatch(db), refs = [];
   var w = {
     set: function(r){ refs.push(r); b.set.apply(b, arguments); return w; },
     update: function(r){ refs.push(r); b.update.apply(b, arguments); return w; },
     delete: function(r){ refs.push(r); b.delete.apply(b, arguments); return w; },
-    commit: function(){ if(leitungBlockiert(refs)) return leitungNurAnsicht(); return klasseWriteGuard(refs).then(function(){ return undoMerken(refs); }).then(function(){ return b.commit(); }); }
+    commit: function(){ if(leitungBlockiert(refs)) return leitungNurAnsicht(); return klasseWriteGuard(refs).then(function(){ return undoMerken(refs); }).then(function(){ return b.commit(); }).catch(pfadMarke(refs[0])); }
   };
   return w;
 }
