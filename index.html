@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=802101763b" defer></script>
+<script src="app/neuigkeiten.js?v=30df54ef4d" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -17740,6 +17740,13 @@ function ampelHoleMikrofon(){
     });
 }
 
+// Kein/belegtes/blockiertes Mikrofon ist ein Gerätezustand, kein Programmfehler
+// (Safari ohne Mikrofon: «NotFoundError: The object can not be found here.»).
+function mikroFehlerLog(wo, err){
+  var n = err && err.name;
+  if(/^(NotFoundError|DevicesNotFoundError|NotAllowedError|PermissionDeniedError|SecurityError|NotReadableError|TrackStartError|AbortError|OverconstrainedError)$/.test(n || '')) console.warn(wo, err);
+  else console.error(wo, err);
+}
 function ampelFehlerText(err){
   var n = err && err.name;
   var mac = /Mac/.test(navigator.platform || navigator.userAgent || '');
@@ -17834,7 +17841,7 @@ function mountAmpel(host){
     retryBtn.style.display = 'none';
     statusEl.textContent = 'Mikrofon wird gefragt …';
     holeMikrofon().then(laeuft, function(err){
-      console.error('Lärmampel', err);
+      mikroFehlerLog('Lärmampel', err);
       if(stopped) return;
       statusEl.textContent = fehlerText(err);
       retryBtn.style.display = '';
@@ -18464,7 +18471,7 @@ function mountSafariRuhephase(stage){
       S.daten = d; worldEl.innerHTML = d.buehne;
       hinweis();
     }, function(err){
-      console.error('Stille Safari', err);
+      mikroFehlerLog('Stille Safari', err);
       if(stopped || cfg.szene !== id) return;
       S.ladeFehler = true; hinweis();
     });
@@ -18888,7 +18895,7 @@ function mountSafariRuhephase(stage){
       buf = new Float32Array(analyser.fftSize);
       statusEl.textContent = 'Mikrofon läuft — nur der Pegel wird gemessen, es wird nichts aufgezeichnet.';
     }, function(err){
-      console.error('Stille Safari', err);
+      mikroFehlerLog('Stille Safari', err);
       if(stopped) return;
       statusEl.textContent = ampelFehlerText(err) + ' Ohne Mikrofon kommen die Tiere einfach mit der Zeit.';
       retryBtn.style.display = '';
@@ -32399,7 +32406,15 @@ async function tlSeiteRendern(src, nr, dpi, maxPx){
   page.cleanup();
   return { canvas:c, breite:vp1.width, hoehe:vp1.height };
 }
+/* Safari meldet eine Datei, die seit dem Auswählen verschoben, umbenannt oder gelöscht
+   wurde (oder nur noch als iCloud-Platzhalter da ist), beim Lesen mit
+   «NotFoundError: The object can not be found here.» bzw. NotReadableError
+   (03.12.2026 Häberli in den Tools). Das ist kein Programmfehler: verständlich
+   melden und nicht ins Fehlerprotokoll schreiben. */
+function tlDateiWeg(err){ var n = err && err.name; return n === 'NotFoundError' || n === 'NotReadableError'; }
+function tlFehlerLog(err){ if(tlDateiWeg(err)) console.warn(err); else console.error(err); }
 function tlFehlerText(err){
+  if(tlDateiWeg(err)) return 'Die Datei ist nicht mehr lesbar — wurde sie seit dem Auswählen verschoben, umbenannt oder gelöscht? Bitte nochmals auswählen.';
   var m = String(err && (err.message || err.name) || '');
   if(/password|encrypt/i.test(m)) return 'Das PDF ist mit einem Passwort geschützt.';
   if(/konnte nicht geladen|import|fetch|dynamically/i.test(m)) return 'Werkzeug konnte nicht geladen werden — bist du online?';
@@ -32507,7 +32522,7 @@ function tlKomprimieren(){
         d.status = '';
         d.ergebnis = blob.size < d.file.size ? {blob:blob, name:name} : {blob:d.file, name:d.file.name, original:true};
       }catch(err){
-        console.error(err);
+        tlFehlerLog(err);
         d.status = '⚠️ ' + tlFehlerText(err);
       }
       paint();
@@ -32584,7 +32599,7 @@ function tlZusammen(){
       tlDownload(new Blob([await out.save()], {type:'application/pdf'}), tlBasis(name.trim() || 'zusammengefuehrt') + '.pdf');
       toast('📎 ' + out.getPageCount() + ' Seiten zusammengeführt.');
     }catch(err){
-      console.error(err);
+      tlFehlerLog(err);
       toast(tlFehlerText(err));
     }
     laeuft = false; paint();
@@ -32647,7 +32662,7 @@ function tlSeiten(){
         out.addPage(p);
       });
       tlDownload(new Blob([await out.save()], {type:'application/pdf'}), tlBasis(datei.name) + (nurAuswahl ? '_auswahl' : '_bearbeitet') + '.pdf');
-    }catch(err){ console.error(err); toast(tlFehlerText(err)); }
+    }catch(err){ tlFehlerLog(err); toast(tlFehlerText(err)); }
     laeuft = false; paint();
   }
   go.addEventListener('click', function(){ speichern(false); });
@@ -32674,7 +32689,7 @@ function tlSeiten(){
       var l = document.getElementById('tlSeLaedt');
       if(l) l.textContent = '📄 ' + f.name + ' · ' + seiten.length + ' Seiten';
     }catch(err){
-      console.error(err);
+      tlFehlerLog(err);
       var w = document.getElementById('tlSeWahl');
       if(w) w.innerHTML = '<p class="tl-info">⚠️ '+esc(tlFehlerText(err))+'</p>';
     }
@@ -32727,7 +32742,7 @@ function tlBilder(){
       laeuft = false; paint();
       if(bilder.length === 1) tlDownload(bilder[0].blob, bilder[0].name);
     }catch(err){
-      console.error(err); laeuft = false; paint('⚠️ ' + tlFehlerText(err));
+      tlFehlerLog(err); laeuft = false; paint('⚠️ ' + tlFehlerText(err));
     }
   });
 }
@@ -32876,7 +32891,7 @@ function tlStempel(){
         }
       });
       tlDownload(new Blob([await pdf.save()], {type:'application/pdf'}), tlBasis(datei.name) + '_mit_zahlen.pdf');
-    }catch(err){ console.error(err); toast(tlFehlerText(err)); }
+    }catch(err){ tlFehlerLog(err); toast(tlFehlerText(err)); }
     go.disabled = false;
   });
 }
@@ -32941,7 +32956,7 @@ function tlNup(){
       });
       tlDownload(new Blob([await out.save()], {type:'application/pdf'}), tlBasis(datei.name) + '_' + anz + '-auf-1.pdf');
       toast('🗞️ ' + eingebettet.length + ' Seiten auf ' + out.getPageCount() + ' Blätter.');
-    }catch(err){ console.error(err); toast(tlFehlerText(err)); }
+    }catch(err){ tlFehlerLog(err); toast(tlFehlerText(err)); }
     go.disabled = false;
   });
 }
@@ -33073,7 +33088,7 @@ function tlBroschuere(){
     try{
       var PDFLib = await ladePdfLib();
       seitenZahl = (await PDFLib.PDFDocument.load(await f.arrayBuffer(), {ignoreEncryption:true})).getPageCount();
-    }catch(err){ console.error(err); toast(tlFehlerText(err)); datei = null; return; }
+    }catch(err){ tlFehlerLog(err); toast(tlFehlerText(err)); datei = null; return; }
     if(datei === f){ info(); knoepfe(true); }
   });
   // Liefert pro Teil {blob, name, von, bis, bogen}.
@@ -33141,7 +33156,7 @@ function tlBroschuere(){
     if(laeuft) return;
     laeuft = true; knoepfe(false);
     try{ await fn(); }
-    catch(err){ console.error(err); toast(tlFehlerText(err)); }
+    catch(err){ tlFehlerLog(err); toast(tlFehlerText(err)); }
     laeuft = false; if(modalEl.contains(go)) knoepfe(true);
   }
   go.addEventListener('click', function(){
@@ -33276,8 +33291,8 @@ function tlTon(){
         })();
       }catch(e){}
     }).catch(function(err){
-      console.error(err); btn.disabled = false;
-      toast('Kein Zugriff aufs Mikrofon — in den Browser-Einstellungen erlauben.');
+      mikroFehlerLog('Tonaufnahme', err); btn.disabled = false;
+      toast(ampelFehlerText(err).replace(/«Mikrofon erneut versuchen»/g, '«Aufnahme starten»'));
     });
   });
 }
