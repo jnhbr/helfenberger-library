@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=c3e8e96a88">
+<link rel="stylesheet" href="app/stil.css?v=b5aacee33c">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=30df54ef4d" defer></script>
+<script src="app/neuigkeiten.js?v=5fc240ddb8" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -13164,7 +13164,7 @@ function lzPruefKlasse(p){
     Object.keys(teil).forEach(function(uid){
       var t = teil[uid];
       if(!t || t.status !== 'abgegeben') return;
-      var erg = pruefBankBewerten(p, loes, t.antworten, t.korrektur || {}, uid);
+      var erg = pruefBankBewerten(p, loes, t.antworten, t.korrektur || {}, uid, t.kiFeedback);
       zeilen.push({name:t.name || '', st:lzPruefStand(p, set, erg.details)});
     });
     zeilen.sort(function(a, b){ return a.name.localeCompare(b.name, 'de'); });
@@ -36811,8 +36811,11 @@ function pruefZahl(s){
 }
 // Punkte pro Frage: q.punkte (änderbar unter «Aufgaben & Punkte»), sonst aus
 // der Lösung. Handkorrektur: korrektur[frageId] = Punkte (ältere: true/false).
-function pruefBankBewerten(p, loes, antworten, korrektur, uid){
+// fb = t.kiFeedback (optional, von der Korrekturzentrale auf Jans Mac geschrieben): Rückmeldung pro
+// offene Frage ersetzt den Stichwort-Hinweis; Stärken/nächste Schritte zeigt pruefKiFeedbackHtml.
+function pruefBankBewerten(p, loes, antworten, korrektur, uid, fb){
   antworten = antworten || {}; korrektur = korrektur || {};
+  var fbFragen = (fb && fb.fragen) || {};
   var details = [];
   (p.fragen || []).forEach(function(q){
     var L = loes[q.id]; if(!L) return;
@@ -36849,6 +36852,7 @@ function pruefBankBewerten(p, loes, antworten, korrektur, uid){
     }
     var hand = pruefKorr(korrektur, q.id, max);
     if(hand != null) pkt = hand;
+    if(fbFragen[q.id]) hinweis = String(fbFragen[q.id]);
     details.push({id:q.id, typ:q.typ, f:q.frage, kat:q.kat, a:a, r:L.anzeige || '', ok:pkt >= max, teil:pkt > 0 && pkt < max,
       pkt:pkt, max:max, hinweis:hinweis, bloom:q.bloom || '', hand:hand != null});
   });
@@ -37241,6 +37245,17 @@ function pruefBankAbgeben(sofort){
   pruefAbgabe(s, {antworten:Object.assign({}, b.ans)});
 }
 
+/* ---------- Rückmeldung der Lehrperson (kiFeedback) ----------
+   Schreibt die Korrekturzentrale (Mac-App von Jan, KI-Vorschlag von Jan freigegeben)
+   in die Teilnahme: {staerken:[…], schritte:[…], fragen:{frageId:text}, am, von}. */
+function pruefKiFeedbackHtml(t){
+  var fb = t && t.kiFeedback;
+  if(!fb || (!(fb.staerken || []).length && !(fb.schritte || []).length)) return '';
+  function liste(a){ return '<ul>' + a.filter(Boolean).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+  return '<div class="pr-feedback">' + ((fb.staerken || []).length ? '<div><b>💪 Das machst du gut</b>' + liste(fb.staerken) + '</div>' : '') +
+    ((fb.schritte || []).length ? '<div><b>👣 Deine nächsten Schritte</b>' + liste(fb.schritte) + '</div>' : '') + '</div>';
+}
+
 /* ---------- Schüler:in: Resultat ---------- */
 
 function pruefResultatZeigen(p){
@@ -37256,6 +37271,7 @@ function pruefResultatZeigen(p){
   var h = '<h3>📝 '+esc(p.titel)+'</h3>';
   h += '<div class="pr-resultat"><div><span>Note</span><b>'+pruefNoteText(note)+'</b></div><div><span>'+pruefPunkteLabel(p)+'</span><b>'+esc(pruefPunkteWert(p, t.punkte, t.max))+'</b></div></div>';
   h += '<div id="prLz"></div>';
+  h += pruefKiFeedbackHtml(t);
   h += pruefDetailsHtml(t.details || [], false);
   h += '<div class="modal-actions"><button class="btn btn-primary btn-sm" id="modalOk" type="button">Schliessen</button></div>';
   openModal(h, 'pr-modal');
@@ -39289,7 +39305,7 @@ function pruefErgebnis(p, t){
   if(pruefArt(p) === 'mt') return mtPrBewerten(p, t.uid, t.antworten);
   if(pruefArt(p) === 'bank'){
     var loes = pruef.loes[p.id];
-    return loes ? pruefBankBewerten(p, loes, t.antworten, t.korrektur, t.uid) : null;
+    return loes ? pruefBankBewerten(p, loes, t.antworten, t.korrektur, t.uid, t.kiFeedback) : null;
   }
   return typeof t.punkte === 'number' ? {punkte:t.punkte, max:t.max, details:t.details || []} : null;
 }
@@ -39909,7 +39925,7 @@ async function pruefNotenEintragen(p, nurUids){
     if(nurUids && nurUids.indexOf(uid) < 0) return;
     var t = teil[uid]; if(t.status !== 'abgegeben') return;
     var tip = pruefArt(p) === 'tippen';
-    var r = tip ? tippBewerten(p, t.antworten) : loes ? pruefBankBewerten(p, loes, t.antworten, t.korrektur, uid)
+    var r = tip ? tippBewerten(p, t.antworten) : loes ? pruefBankBewerten(p, loes, t.antworten, t.korrektur, uid, t.kiFeedback)
                  : (typeof t.punkte === 'number' ? {punkte:t.punkte, max:t.max} : null);
     if(!r || !r.max) return;
     var upd = {notiertAm:serverTimestamp()};
@@ -39987,7 +40003,7 @@ function pruefDetailsLehrer(p, uid){
   var korrektur = Object.assign({}, t.korrektur || {});
   var details = bank ? null : (t.details || []).map(function(d){ return Object.assign({}, d); });
   function erg(){
-    if(bank) return pruefBankBewerten(p, pruef.loes[p.id] || {}, t.antworten, korrektur, uid);
+    if(bank) return pruefBankBewerten(p, pruef.loes[p.id] || {}, t.antworten, korrektur, uid, t.kiFeedback);
     var pk = details.filter(function(d){ return d.ok; }).length;
     return {punkte:pk, max:t.max, details:details};
   }
@@ -39996,6 +40012,7 @@ function pruefDetailsLehrer(p, uid){
     var h = '<h3>'+esc(t.name || '')+' — '+esc(p.titel)+'</h3>';
     h += '<div class="pr-resultat"><div><span>Note</span><b>'+pruefNoteText(pruefNoteVon(p, t, r.punkte, r.max))+'</b></div><div><span>'+pruefPunkteLabel(p)+'</span><b>'+esc(pruefPunkteWert(p, r.punkte, r.max))+'</b></div></div>';
     h += pruefHandNoteHtml(p, t, r);
+    h += pruefKiFeedbackHtml(t);
     if(t.verstoesse && t.verstoesse.length) h += '<p class="pr-hinweis">⚠️ '+t.verstoesse.length+'× verlassen: '+esc(t.verstoesse.map(function(v){ return new Date(v.at).toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'})+' '+v.grund; }).join(' · '))+'</p>';
     h += pruefSpracheHinweis(t);
     h += '<p class="pr-hinweis">'+(p.diktat ? 'Tippe auf ❌, um einen Fehler nicht zu zählen (✅ = gestrichen).' : bank ? 'Tippe auf ✅/🟡/❌ für volle oder keine Punkte, oder trag Teilpunkte direkt ein (halbe gehen). ✋ = von Hand gewertet.' : 'Tippe auf ✅/❌, um eine Antwort von Hand anders zu werten.')+'</p>';

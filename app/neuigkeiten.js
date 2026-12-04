@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-04-pruefung-feedback', datum:'2026-12-04', fuer:'alle', text:'📝 Bei Prüfungen siehst du im Resultat jetzt auch eine Rückmeldung: was du gut machst, deine nächsten Schritte und unter offenen Antworten einen Satz dazu.'},
   {id:'2026-12-03-tools-datei-weg', datum:'2026-12-03', fuer:'lehrer', text:'🧰 Tools: Wurde eine Datei nach dem Auswählen verschoben oder gelöscht, oder fehlt bei der Tonaufnahme ein Mikrofon, sagt dir die Library jetzt genau das statt einer unklaren Fehlermeldung.'},
   {id:'2026-12-03-pruefung-druck-abstand', datum:'2026-12-03', fuer:'lehrer', text:'🖨️ Prüfung drucken (PDF/Word): Zwischen den Aufgaben ist jetzt mehr Abstand, nichts klebt mehr aneinander.'},
   {id:'2026-12-03-pruefung-zurueckhalten', datum:'2026-12-03', fuer:'lehrer', text:'⏸ Prüfungen einzeln freischalten: Im Prüfungsmonitor hat jede Person neben 🚪 einen Knopf ⏸ «schreibt später» (z. B. noch nicht bereit oder krank). Beim Freigeben bekommen nur die Offenen die Prüfung, mit ▶ schaltest du weitere dazu, sie bekommen sie sofort. «⏸ Alle zurückhalten» und danach nur ▶ bei denen, die heute schreiben.'},
