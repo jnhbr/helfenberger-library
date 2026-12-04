@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=5fc240ddb8" defer></script>
+<script src="app/neuigkeiten.js?v=e8d71b3e98" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -40273,13 +40273,16 @@ async function pruefPdf(blaetter, doppelseitig, bildMap){
       nr++;
       var pk = d.max > 0 ? pruefZahlText(d.pkt) + ' / ' + pruefZahlText(d.max) + ' P.' : '';
       var pkB = pk ? breite(pk, N, G) + 10 : 0;
-      var fz = svaUmbruch((d.nr ? '' : nr + '. ') + (d.f || ''), B, G, CW - EIN - pkB);
+      var fz = svaUmbruch((d.nr ? '' : nr + '. ') + String(d.f || '').replace(/\s*🎧/g, ''), B, G, CW - EIN - pkB);
       var az;
       if(b.diktat) az = d.a && d.a !== '–' && d.r && d.r !== '(nichts)' ? svaUmbruch('geschrieben: «' + d.a + '» · richtig: «' + d.r + '»', N, G, CW - EIN) : [];
       else az = svaUmbruch('Antwort: ' + (d.a || '–'), N, G, CW - EIN);
       if(b.diktat && d.ok) az = az.concat(svaUmbruch(d.dup ? 'gleicher Fehler wie weiter oben – zählt nur einmal' : d.folge ? 'Folgefehler (das Satzzeichen davor ist falsch) – zählt nicht' : 'zählt nicht als Fehler', N, G, CW - EIN));
       if(b.diktat && d.wieder && !d.ok) az = az.concat(svaUmbruch('Schon im Diktat ' + d.wieder + ' so geschrieben', N, G, CW - EIN));
       var hz = d.hinweis && /^Folgefehler/.test(d.hinweis) ? svaUmbruch(d.hinweis, N, 9, CW - EIN) : [];
+      // Rechtschreib-Aufgaben: kurz, was falsch ist und wie es richtig heisst
+      // (→ gibt es in der PDF-Schrift nicht)
+      if(d.korr && !d.ok) az = az.concat(svaUmbruch('Fehler: ' + d.korr.split(' → ').join(', richtig: ').split(' · ').join('; '), N, G, CW - EIN));
       var hoehe = (fz.length + az.length) * ZA + hz.length * 13;
       if(d.kontext){ var kz = svaUmbruch(d.kontext, N, G, CW - EIN); platz(Math.min(kz.length, 3) * ZA + ZA * 2); zeilen(kz, N, G, M + EIN, ZA); y += 3; }
       platz(Math.min(hoehe, ZA * 2));
@@ -46250,13 +46253,14 @@ function rswBewerten(q, L, v, korrektur){
       if(L.wort){
         rohMax += 1;
         var ok = !!rswNorm(ist) && rswAltListe(t).some(function(x){ return rswNorm(x) === rswNorm(ist); });
-        if(ok) roh += 1; else fehler.push('«' + (rswNorm(ist) || '–') + '» statt «' + rswAltListe(t)[0] + '»');
+        if(ok) roh += 1; else fehler.push((rswNorm(ist) ? '«' + rswNorm(ist) + '»' : '(leer)') + ' → «' + rswAltListe(t)[0] + '»');
       } else {
         rohMax += 2;
+        // Geschriebener Satz: pro Fehler ½ Punkt Abzug (Wunsch Jan 04.12.2026), leer = 0
         var f = rswNorm(ist) ? rswSatzFehler(t, ist) : [{t:'leer'}];
-        roh += Math.max(0, 2 - f.length);
+        roh += f.length && f[0].t === 'leer' ? 0 : Math.max(0, 2 - f.length / 2);
         f.forEach(function(o){
-          fehler.push(o.t === 'sub' ? '«' + o.g + '» statt «' + o.e + '»' : o.t === 'miss' ? '«' + o.e + '» fehlt' : o.t === 'extra' ? '«' + o.g + '» zu viel' : 'Satz ' + (j + 1) + ' leer');
+          fehler.push(o.t === 'sub' ? '«' + o.g + '» → «' + o.e + '»' : o.t === 'miss' ? '«' + o.e + '» fehlt' : o.t === 'extra' ? '«' + o.g + '» zu viel' : '(leer) → «' + rswAltListe(t)[0] + '»');
         });
       }
     });
@@ -46268,7 +46272,7 @@ function rswBewerten(q, L, v, korrektur){
     (q.teile || []).forEach(function(x){
       if(typeof x === 'string'){ istText += x === '\n' ? ' / ' : x; return; }
       var ok = rswLueckeOk(L.gaps[x.g], ant[x.g], !!x.o);
-      if(ok) roh++; else fehler.push('«' + (ant[x.g] || '–') + '» statt «' + String(L.gaps[x.g]).split(' / ')[0] + '»');
+      if(ok) roh++; else fehler.push((ant[x.g] ? '«' + ant[x.g] + '»' : '(leer)') + ' → «' + String(L.gaps[x.g]).split(' / ')[0] + '»');
       istText += '[' + (ant[x.g] || '…') + ']';
     });
     a = ant.some(function(x){ return x != null && x !== ''; }) ? istText : '–';
@@ -46279,7 +46283,7 @@ function rswBewerten(q, L, v, korrektur){
   if(hand != null) pkt = hand;
   var hinweis = (q.typ === 'hoeren' ? '' : roh + ' von ' + rohMax + ' Lücken richtig') + (fehler.length ? (q.typ === 'hoeren' ? '' : ' · ') + fehler.slice(0, 12).join(', ') : '');
   return {id:q.id, typ:q.typ, f:q.frage + (q.typ === 'hoeren' ? ' 🎧' : ''), kat:q.kat, a:a, r:L.anzeige || '', ok:pkt >= max, teil:pkt > 0 && pkt < max,
-    pkt:pkt, max:max, hinweis:hinweis, bloom:q.bloom || '', hand:hand != null};
+    pkt:pkt, max:max, hinweis:hinweis, bloom:q.bloom || '', hand:hand != null, korr:fehler.slice(0, 12).join(' · ')};
 }
 
 /* ---------- Audio für die Hör-Aufgaben ---------- */
