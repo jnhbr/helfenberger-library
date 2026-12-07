@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=f8f2c9c0d7" defer></script>
+<script src="app/neuigkeiten.js?v=ab0ec4dbee" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -38730,19 +38730,29 @@ function pruefAusConfig(cfg){
           fr.push({typ:'mc', frage:mit(String(z[0])), optionen:kreuzSp.map(function(j){ return kopf[j]; }), loesung:Math.max(0, kreuzSp.indexOf(j))});
         });
       } else {
-        // pro Zeile die erste Lösungszelle; kurze Lösungen einer Spalte werden zu Auswahl-Antworten
-        var sp = -1;
-        zeilen.some(function(z){ return z.some(function(c, j){ if(istL(c)){ sp = j; return true; } return false; }); });
-        var lsg = zeilen.map(function(z){ return istL(z[sp]) ? String(z[sp].loesung) : ''; });
-        var eindeutig = lsg.filter(function(x, i){ return x && lsg.indexOf(x) === i; });
-        var auswahl = eindeutig.length >= 3 && eindeutig.length <= 8 && eindeutig.every(pruefKurzeAntwort);
+        // Jede Lösungszelle wird eine eigene Frage (Zeile für Zeile, Spalte für Spalte) – früher nur die erste
+        // Lösungsspalte, dann fehlten z. B. «Was tut sie?» neben dem Fachwort (07.12.2026, Politikprüfung).
+        // Kurze Lösungen einer Spalte (3–8 verschiedene) werden zu Auswahl-Antworten.
+        var lsgSp = [];
+        kopf.forEach(function(x, j){ if(zeilen.some(function(z){ return istL(z[j]); })) lsgSp.push(j); });
+        zeilen.forEach(function(z){ z.forEach(function(c, j){ if(istL(c) && lsgSp.indexOf(j) < 0) lsgSp.push(j); }); });
+        lsgSp.sort(function(a, b){ return a - b; });
+        var spInfo = {};
+        lsgSp.forEach(function(sp){
+          var lsg = zeilen.map(function(z){ return istL(z[sp]) ? String(z[sp].loesung) : ''; });
+          var eindeutig = lsg.filter(function(x, i){ return x && lsg.indexOf(x) === i; });
+          spInfo[sp] = {lsg:lsg, eindeutig:eindeutig, auswahl:eindeutig.length >= 3 && eindeutig.length <= 8 && eindeutig.every(pruefKurzeAntwort)};
+        });
         zeilen.forEach(function(z, zi){
-          if(!lsg[zi]) return;
-          var label = z.filter(function(c, j){ return j !== sp && !istL(c) && String(c).trim(); }).join(' · ');
-          var frage = mit((label || '') + (kopf[sp] ? ' → ' + kopf[sp] + '?' : '')) + bildHinweis;
-          if(auswahl) fr.push({typ:'mc', frage:frage, optionen:eindeutig.slice(), loesung:eindeutig.indexOf(lsg[zi])});
-          else if(pruefKurzeAntwort(lsg[zi])) fr.push({typ:'text', frage:frage, loesung:pruefVarianten(lsg[zi]), locker:true});
-          else fr.push({typ:'offen', frage:frage, loesung:lsg[zi]});
+          var label = z.filter(function(c){ return !istL(c) && String(c).trim(); }).join(' · ');
+          lsgSp.forEach(function(sp){
+            var si = spInfo[sp], l = si.lsg[zi];
+            if(!l) return;
+            var frage = mit((label || '') + (kopf[sp] ? ' → ' + kopf[sp].replace(/\?\s*$/, '') + '?' : '')) + bildHinweis;
+            if(si.auswahl) fr.push({typ:'mc', frage:frage, optionen:si.eindeutig.slice(), loesung:si.eindeutig.indexOf(l)});
+            else if(pruefKurzeAntwort(l)) fr.push({typ:'text', frage:frage, loesung:pruefVarianten(l), locker:true});
+            else fr.push({typ:'offen', frage:frage, loesung:l});
+          });
         });
       }
     }
