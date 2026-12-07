@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=dcfc6fbc55">
+<link rel="stylesheet" href="app/stil.css?v=24ab00b31d">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=8d86aa0d80" defer></script>
+<script src="app/neuigkeiten.js?v=e4bb972dab" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -37554,7 +37554,15 @@ function pruefBankZeichnen(){
   var qs = idx.map(function(i){ return b.fragen[i]; });
   b.seiteInfo = {mehrere:qs.length > 1, praefix:pruefBankPraefix(qs), ids:qs.map(function(x){ return x.id; })};
   var pk = qs.reduce(function(sm, x){ return sm + (+x.punkte > 0 ? +x.punkte : 0); }, 0);
-  var h = '<div class="pr-q-kopf"><span class="pr-badge">'+esc(q.kat)+'</span>'+(pk > 0 ? '<span class="pr-q-pkt">'+pruefZahlText(Math.round(pk * 100) / 100)+' P.</span>' : '')+'<span id="prBankStand">'+esc(pruefBankStandText(b))+'</span></div>';
+  // 📄 Kopf wie auf der Papierprüfung: Logo, Fach, Titel, Name, Punkte; Aufgabentitel «Aufgabe 1 – …» und «(4 P.)»
+  var fachN = '';
+  try{ fachN = subjectName(b.p.subject || b.p.fach) || ''; }catch(e){}
+  var h = '<div class="pr-blatt-kopf"><img class="pr-blatt-logo" src="assets/logo-pruefung.png" alt="Sekundarschule Altnau">' +
+    '<div><div class="pr-blatt-fach">'+esc([fachN, klasseLabel ? klasseLabel(state.klasse) : ''].filter(Boolean).join(' · '))+'</div><div class="pr-blatt-titel">'+esc(b.p.titel || 'Prüfung')+'</div></div>' +
+    '<div class="pr-blatt-feld">Name<b>'+esc(state.profile.displayName || '')+'</b></div>' +
+    '<div class="pr-blatt-feld">Punkte<b>'+(+b.p.maxPunkte > 0 ? '____ / '+esc(pruefZahlText(+b.p.maxPunkte)) : '')+'</b></div></div>';
+  var katT = String(q.kat || '').replace(/^A(\d+)\s*·\s*/, 'Aufgabe $1 – ');
+  h += '<div class="pr-q-kopf"><span class="pr-badge">'+esc(katT)+'</span>'+(pk > 0 ? '<span class="pr-q-pkt">('+pruefZahlText(Math.round(pk * 100) / 100)+' P.)</span>' : '')+'<span id="prBankStand">'+esc(pruefBankStandText(b))+'</span></div>';
   h += '<div class="pr-q-bar"><div style="width:'+Math.round(done / n * 100)+'%"></div></div>';
   if(b.seiteInfo.praefix) h += '<p class="pr-q-frage">'+esc(b.seiteInfo.praefix.replace(/ — $/, ''))+'</p>';
   qs.forEach(function(x){ h += pruefBankBlockHtml(b, x); });
