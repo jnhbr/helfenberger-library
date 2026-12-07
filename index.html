@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=7a37044dff">
+<link rel="stylesheet" href="app/stil.css?v=58d23e5dbe">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -56,8 +56,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
-<script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=c4826b4fec" defer></script>
+<script src="app/daten.js?v=efc313d592" defer></script>
+<script src="app/neuigkeiten.js?v=f8f2c9c0d7" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -36258,7 +36258,9 @@ function pruefDetailsHtml(details, editierbar){
     h += '<div class="pr-det '+(d.ok ? 'ok' : d.teil ? 'teil' : 'bad')+'">'+
       (editierbar ? '<button class="pr-det-ok" data-i="'+i+'" type="button" title="Volle / keine Punkte">'+icon+'</button>' : '<span class="pr-det-ok">'+icon+'</span>')+
       '<div><div class="pr-det-f">'+(d.nr ? '' : (i+1)+'. ')+esc(d.f || '')+' <small>'+esc(d.kat || '')+'</small>'+pk+(d.hand ? ' <small title="von Hand gewertet">✋</small>' : '')+'</div>'+
-      (d.typ === 'offen'
+      (d.typ === 'offen' && fbLesen(d.a)
+        ? '<div class="pr-det-a">Brief ('+fbWoerter(fbLesen(d.a).text)+' Wörter): <button class="btn btn-ghost btn-sm" type="button" data-fbzeigen="'+(FB_ZEIGEN.push(d.a) - 1)+'">'+(editierbar ? '📽️ Am Beamer zeigen' : '📜 Brief ansehen')+'</button><div class="fb-roh">'+esc(d.a)+'</div></div>'+richtig
+        : d.typ === 'offen'
         ? '<div class="pr-det-a">Antwort: <b>'+esc(d.a || '–')+'</b></div>'+richtig
         : '<div class="pr-det-a">Antwort: <b>'+esc(d.a || '–')+'</b>'+richtig+'</div>')+
       (d.hinweis ? '<div class="pr-det-a"><small>'+esc(d.hinweis)+'</small></div>' : '')+
@@ -36701,12 +36703,13 @@ function pruefFrageBauen(f, lv, id, katName, bild, rnd){
   if(f.kontext) q.kontext = f.kontext;
   if(f.bild) q.bild = bild.add(f.bild);
   if(f.qid) q.qid = f.qid;                                   // 🎯 Frage-ID in der Übung
+  if(f.typ === 'offen' && f.feldbrief) q.feldbrief = f.feldbrief;   // ✉️ Feldbrief
   if(Array.isArray(f.lz) && f.lz.length) q.lz = f.lz;        // 🎯 Lernziele direkt (Prüfungsdatei)
   var L = {punkte:pruefPunkteVorschlag(f)};
   if(f.typ === 'mc'){ q.optionen = f.optionen; L.loesung = f.loesung; L.anzeige = pruefMcText(f.optionen, f.loesung); if(Array.isArray(f.loesung)) q.mehrfach = true; }
   else if(f.typ === 'tf'){ L.loesung = f.loesung; L.anzeige = f.loesung ? 'Wahr' : 'Falsch'; }
   else if(f.typ === 'text'){ L.loesung = f.loesung; L.anzeige = f.loesung[0] || ''; if(f.locker) L.locker = true; }
-  else if(f.typ === 'offen'){ L.loesung = f.loesung; L.stichworte = pruefStichworte(f.loesung, f.begriff); L.anzeige = f.loesung; }
+  else if(f.typ === 'offen'){ L.loesung = f.loesung; L.stichworte = f.feldbrief ? [] : pruefStichworte(f.loesung, f.begriff); L.anzeige = f.loesung; }   // ✉️ Brief: keine Stichwort-Vorkorrektur
   else if(f.typ === 'diktat'){ L.text = f.text; L.alt = f.alt || []; L.punkte = pruefDiktatTokens(f.text.join(' ')).length || 1; L.anzeige = ''; }
   else if(f.typ === 'zahl'){ q.einheit = f.einheit || ''; L.loesung = f.loesung; L.anzeige = String(f.loesung.wert).replace('.', ',') + (f.einheit ? ' ' + f.einheit : ''); }
   else if(f.typ === 'zuordnen'){
@@ -37140,6 +37143,19 @@ function pruefBankStart(p, sess, ov, saved){
   document.getElementById('prBank').addEventListener('change', pruefBankEingabe);
   // Akzent-Tasten: Fokus im Antwortfeld lassen
   document.getElementById('prBank').addEventListener('pointerdown', function(e){ if(e.target.closest && e.target.closest('[data-akz]')) e.preventDefault(); });
+  // ✉️ Feldbrief: nichts von aussen einfügen (vorbereiteter oder KI-Text), Enter springt ins nächste Feld.
+  ['paste', 'drop'].forEach(function(ev){ document.getElementById('prBank').addEventListener(ev, function(e){
+    if(e.target.hasAttribute && e.target.hasAttribute('data-fb')){ e.preventDefault(); var hw = document.getElementById('fbHinweis'); if(hw) hw.textContent = '✋ Einfügen geht hier nicht – schreib deinen Brief selbst.'; }
+  }); });
+  document.getElementById('prBank').addEventListener('beforeinput', function(e){
+    if(e.target.hasAttribute && e.target.hasAttribute('data-fb') && /^insertFrom(Paste|Drop)/.test(e.inputType || '')) e.preventDefault();
+  });
+  document.getElementById('prBank').addEventListener('keydown', function(e){
+    if(e.key !== 'Enter' || !e.target.matches || !e.target.matches('input[data-fb]')) return;
+    e.preventDefault();
+    var alle = Array.prototype.slice.call(document.querySelectorAll('#prBank [data-fb]')), i = alle.indexOf(e.target);
+    if(alle[i + 1]) alle[i + 1].focus();
+  });
   if(p.rsw){
     document.getElementById('prBank').addEventListener('keydown', rswTaste);
     document.getElementById('prBank').addEventListener('paste', function(e){ if(e.target.classList && e.target.classList.contains('rsw-in')) e.preventDefault(); });
@@ -37148,6 +37164,238 @@ function pruefBankStart(p, sess, ov, saved){
   pruefBankZeichnen();
   if(p.status === 'beendet' || sess.zeitUm) pruefErzwingeAbgabe();
 }
+/* ---------- ✉️ Feldbrief (07.12.2026, Geschichte G3b: Weihnachtsfrieden/Feldpost) ----------
+   Eine offene Frage mit q.feldbrief: Die Schüler:innen schreiben auf einem echt wirkenden
+   alten Briefbogen (assets/feldbrief, Higgsfield) in Handschrift (Caveat, OFL). Sperre,
+   Vollbild, Autosave und Abgabe sind die der Bank-Prüfung. Die Antwort bleibt ein Text,
+   so lesen Korrektur, Korrekturzentrale und KI sie ohne Umbau:
+   «✉️ A · Soldat … · Feldpostbrief von der Front\nOrt und Datum: …\nAnrede: …\n\n<Brief>\n\nGruss: …\nName: …»
+   q.feldbrief = {min, stufen:[160,200], rollen:[{id, titel, text, papier:'front'|'heimat', anrede, gruss}],
+   satzanfaenge:[…] oder {A:[…], B:[…]}, woerter:[…], raster:[{t, p}], bilder:[{src:'assets/…', legende}]}
+   (Prüfungsdatei: aufgaben[].online.fragen[{typ:'offen', feldbrief:{…}}]). */
+var FB_PAPIER = {
+  front:{name:'Feldpostbrief von der Front', bild:'a', zeile:0.05508, zeilen:16, links:12, rechts:11},
+  heimat:{name:'Brief aus der Heimat', bild:'b', zeile:0.04983, zeilen:18, links:13.5, rechts:10.5}
+};
+var FB_ROLLEN_STANDARD = [
+  {id:'A', titel:'Soldat im Schützengraben', text:'Du schreibst von der Front an deine Familie.', papier:'front', anrede:'Liebe Mutter, lieber Vater,', gruss:'Euer …'},
+  {id:'B', titel:'Frau in der Munitionsfabrik', text:'Du schreibst von zu Hause an deinen Mann an der Front.', papier:'heimat', anrede:'Lieber …,', gruss:'Deine …'}
+];
+var FB_ZEIGEN = [];
+function fbText(x, n){ return String(x == null ? '' : x).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n); }
+function fbCfgSauber(o){
+  o = o && typeof o === 'object' ? o : {};
+  var liste = function(a, n, l){ return (Array.isArray(a) ? a : []).map(function(x){ return fbText(x, l); }).filter(Boolean).slice(0, n); };
+  var min = Math.round(+o.min) > 0 ? Math.min(2000, Math.round(+o.min)) : 120;
+  var stufen = (Array.isArray(o.stufen) ? o.stufen : [160, 200]).map(function(x){ return Math.round(+x); }).filter(function(x){ return x > min && x <= 4000; }).sort(function(a, b){ return a - b; }).slice(0, 2);
+  var rollen = (Array.isArray(o.rollen) && o.rollen.length ? o.rollen : FB_ROLLEN_STANDARD).slice(0, 4).map(function(r, i){
+    return {id:fbText(r.id, 3) || String.fromCharCode(65 + i), titel:fbText(r.titel, 60) || 'Brief', text:fbText(r.text, 200),
+      papier:FB_PAPIER[r.papier] ? r.papier : 'front', anrede:fbText(r.anrede, 40), gruss:fbText(r.gruss, 40)};
+  });
+  var sa = o.satzanfaenge, satz;
+  if(Array.isArray(sa)) satz = liste(sa, 24, 80);
+  else { satz = {}; if(sa && typeof sa === 'object') Object.keys(sa).slice(0, 4).forEach(function(k){ satz[fbText(k, 3)] = liste(sa[k], 24, 80); }); }
+  return {min:min, stufen:stufen, rollen:rollen, satzanfaenge:satz, woerter:liste(o.woerter, 40, 40),
+    raster:(Array.isArray(o.raster) ? o.raster : []).slice(0, 8).map(function(r){ return {t:fbText(r && r.t, 140), p:+(r && r.p) > 0 ? +r.p : 0}; }).filter(function(r){ return r.t; }),
+    bilder:(Array.isArray(o.bilder) ? o.bilder : []).slice(0, 8).map(function(x){ return {src:String(x && x.src || ''), legende:fbText(x && x.legende, 140)}; })
+      .filter(function(x){ return /^assets\/[\w\/.-]+\.(jpe?g|png|webp)$/i.test(x.src) && x.src.indexOf('..') < 0; })};
+}
+function fbRolle(fb, rid){ return (fb.rollen || FB_ROLLEN_STANDARD).find(function(r){ return r.id === rid; }) || null; }
+function fbKodieren(o){
+  return '✉️ ' + o.kopf + '\nOrt und Datum: ' + fbText(o.ort, 80) + '\nAnrede: ' + fbText(o.anrede, 80) + '\n\n' + String(o.text || '').replace(/\r/g, '').slice(0, 8000) +
+    '\n\nGruss: ' + fbText(o.gruss, 80) + '\nName: ' + fbText(o.name, 80);
+}
+function fbLesen(s){
+  s = String(s || '');
+  if(s.indexOf('✉️ ') !== 0) return null;
+  var z = s.split('\n'), o = {kopf:z[0].slice(3), ort:'', anrede:'', gruss:'', name:'', text:''}, i = 1, e = z.length;
+  if(/^Ort und Datum: ?/.test(z[i] || '')){ o.ort = z[i].replace(/^Ort und Datum: ?/, ''); i++; }
+  if(/^Anrede: ?/.test(z[i] || '')){ o.anrede = z[i].replace(/^Anrede: ?/, ''); i++; }
+  if(e > i && /^Name: ?/.test(z[e-1])){ o.name = z[e-1].replace(/^Name: ?/, ''); e--; }
+  if(e > i && /^Gruss: ?/.test(z[e-1])){ o.gruss = z[e-1].replace(/^Gruss: ?/, ''); e--; }
+  var body = z.slice(i, e);
+  if(body.length && body[0] === '') body.shift();
+  if(body.length && body[body.length-1] === '') body.pop();
+  o.text = body.join('\n');
+  o.rid = o.kopf.split(' · ')[0];
+  o.papier = o.kopf.indexOf(FB_PAPIER.heimat.name) >= 0 ? 'heimat' : 'front';
+  return o;
+}
+function fbWoerter(t){ return String(t || '').split(/\s+/).filter(function(w){ return /[A-Za-zÀ-ÿ0-9]/.test(w); }).length; }
+function fbStufe(fb, n){ var st = fb.stufen || []; return n >= (st[1] || Infinity) ? 2 : n >= (st[0] || Infinity) ? 1 : 0; }
+function fbStandHtml(fb, n){
+  var min = fb.min || 120, st = fb.stufen || [], ende = Math.max(min, st[st.length-1] || min) * 1.1;
+  var marken = [{w:min, i:'✉️', t:'abgeben'}].concat(st.map(function(w, j){ return {w:w, i:j ? '🔏' : '⭐', t:j ? 'Meisterbrief' : 'sehr ausführlich'}; }));
+  var naechste = marken.find(function(m){ return n < m.w; });
+  var text = n < min ? 'noch <b>'+(min - n)+'</b> bis zur Abgabe (mindestens '+min+')' : naechste ? '✉️ Du kannst abgeben · noch '+(naechste.w - n)+' bis '+naechste.i+' '+esc(naechste.t) : '🔏 Meisterbrief!';
+  return '<div class="fb-stand"><div class="fb-stand-z"><b>'+n+'</b> Wörter · '+text+'</div><div class="fb-stand-bar"><div style="width:'+Math.min(100, n / ende * 100)+'%" class="'+(n >= min ? 'ok' : '')+'"></div>'+
+    marken.map(function(m){ return '<span class="'+(n >= m.w ? 'ok' : '')+'" style="left:'+(m.w / ende * 100)+'%" title="'+m.w+' Wörter: '+esc(m.t)+'">'+m.i+'<small>'+m.w+'</small></span>'; }).join('')+'</div></div>';
+}
+function fbBlattHtml(o, papier, edit, rolle){
+  var P = FB_PAPIER[papier] || FB_PAPIER.front, k = 'assets/feldbrief/' + P.bild;
+  function feld(name, cls, platz){
+    return edit ? '<input type="text" class="fb-in '+cls+'" data-fb="'+name+'" maxlength="80" autocomplete="off" lang="de" placeholder="'+esc(platz)+'" value="'+esc(o[name] || '')+'">'
+      : '<div class="fb-in '+cls+'">'+esc(o[name] || '')+'</div>';
+  }
+  var h = '<div class="fb-blatt" style="--zr:'+P.zeile+';--zl:'+P.links+'%;--zrr:'+P.rechts+'%" data-zeilen="'+P.zeilen+'">';
+  h += '<img class="fb-teil" src="'+k+'_top.jpg" alt="" draggable="false">';
+  h += '<div class="fb-zeilen" style="background-image:url('+k+'_rows.jpg),url('+k+'_band.jpg)"><div class="fb-inhalt">';
+  h += feld('ort', 'fb-ort', 'Ort, Datum');
+  h += feld('anrede', 'fb-anrede', (rolle && rolle.anrede) || 'Anrede');
+  h += edit ? '<textarea class="fb-text" data-fb="text" lang="de" maxlength="8000" autocomplete="off" placeholder="Hier schreibst du deinen Brief …">'+esc(o.text || '')+'</textarea>'
+    : '<div class="fb-text">'+esc(o.text || '')+'</div>';
+  h += feld('gruss', 'fb-gruss', (rolle && rolle.gruss) || 'Gruss');
+  h += feld('name', 'fb-name', 'Name');
+  h += '</div></div><img class="fb-teil" src="'+k+'_bot.jpg" alt="" draggable="false"><div class="fb-siegel" aria-hidden="true"></div></div>';
+  return h;
+}
+// Zeilenhöhe = Linienabstand des Briefbogens; der Text wächst zeilenweise, darunter geht das Papier weiter.
+function fbLayout(bl){
+  if(!bl || !bl.isConnected) return;
+  var z = +bl.getAttribute('data-zeilen') || 16, R = bl.clientWidth * parseFloat(bl.style.getPropertyValue('--zr'));
+  if(!(R > 0)) return;
+  bl.style.setProperty('--r', R + 'px');
+  var ta = bl.querySelector('.fb-text'), n = z - 4;
+  if(ta && ta.tagName === 'TEXTAREA'){
+    var wrap = bl.closest('.pr-bank-wrap'), st = wrap ? wrap.scrollTop : 0;
+    ta.style.height = R + 'px';
+    n = Math.max(n, Math.ceil((ta.scrollHeight - 2) / R));
+    ta.style.height = n * R + 'px';
+    if(wrap) wrap.scrollTop = st;
+  } else if(ta) n = Math.max(n, Math.round(ta.scrollHeight / R));
+  bl.querySelector('.fb-zeilen').style.height = (n + 4) * R + 'px';
+}
+function fbHilfeHtml(fb, o, tab){
+  var tabs = [['woerter', '💬 Hilfen'], ['raster', '✅ Bewertung']];
+  if(fb.bilder && fb.bilder.length) tabs.push(['bilder', '🖼️ Bilder']);
+  var h = '<div class="fb-tabs">' + tabs.map(function(t){ return '<button type="button" data-fbtab="'+t[0]+'" class="'+(tab === t[0] ? 'an' : '')+'">'+t[1]+'</button>'; }).join('') + '</div><div class="fb-tab">';
+  if(tab === 'raster'){
+    var auto = {ort:'Ort und Datum', anrede:'Anrede', gruss:'Gruss'};
+    if(fb.raster && fb.raster.length) h += '<ul class="fb-raster">' + fb.raster.map(function(r){ return '<li>'+esc(r.t)+(r.p ? ' <b>('+pruefZahlText(r.p)+' P.)</b>' : '')+'</li>'; }).join('') + '</ul>';
+    h += '<p class="fb-klein">Briefform:</p><div class="fb-form">' + Object.keys(auto).map(function(k){ return '<span id="fbForm_'+k+'" class="'+(o && fbText(o[k], 80) ? 'ok' : '')+'">'+(o && fbText(o[k], 80) ? '✓' : '○')+' '+auto[k]+'</span>'; }).join('') + '</div>';
+    h += '<p class="fb-klein">Rechtschreibung wird nicht bewertet. Einfügen von aussen geht nicht – schreib selbst.</p>';
+  } else if(tab === 'bilder'){
+    h += '<div class="fb-bilder">' + fb.bilder.map(function(x){ return '<button type="button" class="fb-bild" data-fbbild="1"><img src="'+esc(x.src)+'" alt="'+esc(x.legende)+'" loading="lazy"><span>'+esc(x.legende)+'</span></button>'; }).join('') + '</div>';
+  } else {
+    var sa = Array.isArray(fb.satzanfaenge) ? fb.satzanfaenge : ((fb.satzanfaenge || {})[o && o.rid] || []);
+    if(sa.length) h += '<p class="fb-klein">Satzanfänge</p><div class="fb-chips">' + sa.map(function(x){ return '<span>'+esc(x)+'</span>'; }).join('') + '</div>';
+    if(fb.woerter && fb.woerter.length) h += '<p class="fb-klein">Wörter</p><div class="fb-chips fb-chips-w">' + fb.woerter.map(function(x){ return '<span>'+esc(x)+'</span>'; }).join('') + '</div>';
+    if(!sa.length && !(fb.woerter && fb.woerter.length)) h += '<p class="fb-klein">Keine Hilfen hinterlegt.</p>';
+  }
+  return h + '</div>';
+}
+function pruefFeldbriefZeichnen(b, q, v){
+  var fb = q.feldbrief || {}, o = fbLesen(v), el = document.getElementById('prBank'), viele = b.fragen.length > 1;
+  var h = '<div class="pr-q-kopf"><span class="pr-badge">✉️ '+esc(q.kat || 'Brief')+'</span>'+(+q.punkte > 0 ? '<span class="pr-q-pkt">'+pruefZahlText(+q.punkte)+' P.</span>' : '')+(viele ? '<span>Frage '+(b.i+1)+' von '+b.fragen.length+'</span>' : '')+'</div>';
+  if(q.frage) h += '<p class="pr-q-frage">'+esc(q.frage)+'</p>';
+  if(!o){
+    h += '<p class="pr-hinweis">Wähle zuerst, wer du bist. Danach liegt dein Briefpapier bereit.</p><div class="fb-wahl">' + (fb.rollen || FB_ROLLEN_STANDARD).map(function(r){
+      var P = FB_PAPIER[r.papier] || FB_PAPIER.front;
+      return '<button type="button" class="fb-wahl-k" data-fbrolle="'+esc(r.id)+'"><img src="assets/feldbrief/'+P.bild+'_top.jpg" alt=""><b>'+esc(r.id)+' · '+esc(r.titel)+'</b><span>'+esc(r.text || P.name)+'</span></button>';
+    }).join('') + '</div>';
+  } else {
+    var rolle = fbRolle(fb, o.rid), n = fbWoerter(o.text);
+    b.fbTab = b.fbTab || 'woerter';
+    h += '<div id="fbStand">'+fbStandHtml(fb, n)+'</div>';
+    h += '<div class="fb-lay"><div class="fb-links"><p class="fb-klein fb-rolle">'+esc(o.kopf)+(o.text.trim() ? '' : ' · <button type="button" class="fb-link" data-fbwechsel="1">andere Rolle wählen</button>')+'</p>';
+    h += fbBlattHtml(o, o.papier, true, rolle).replace('class="fb-blatt"', 'class="fb-blatt" data-stufe="'+fbStufe(fb, n)+'"');
+    h += '<p class="fb-klein" id="fbHinweis"></p></div><aside class="fb-hilfe" id="fbHilfe">'+fbHilfeHtml(fb, o, b.fbTab)+'</aside></div>';
+  }
+  if(viele){
+    h += '<div class="pr-q-nav"><button class="btn btn-ghost btn-sm" data-nav="-1" type="button"'+(b.i === 0 ? ' disabled' : '')+'>← Zurück</button>' +
+      (b.i < b.fragen.length-1 ? '<button class="btn btn-primary btn-sm" data-nav="1" type="button">Weiter →</button>' : '<button class="btn btn-primary btn-sm" data-abgeben="1" type="button">✉️ Abgeben</button>') + '</div>';
+  } else if(o) h += '<div class="pr-q-nav" style="justify-content:flex-end"><button class="btn btn-primary" data-abgeben="1" type="button">✉️ Brief abgeben</button></div>';
+  h += '<div id="prBankConfirm"></div>';
+  el.innerHTML = h;
+  var bl = el.querySelector('.fb-blatt');
+  if(!bl) return;
+  fbLayout(bl);
+  if(window.ResizeObserver){ b.fbRO = new ResizeObserver(function(){ fbLayout(bl); }); b.fbRO.observe(bl); }
+  var erstes = el.querySelector(o && o.ort ? '.fb-text' : '.fb-ort');
+  if(erstes) setTimeout(function(){ try{ erstes.focus({preventScroll:true}); if(erstes.tagName === 'TEXTAREA') erstes.selectionStart = erstes.selectionEnd = erstes.value.length; }catch(e){} }, 60);
+}
+function fbAusDom(el, kopf){
+  var o = {kopf:kopf};
+  el.querySelectorAll('[data-fb]').forEach(function(x){ o[x.getAttribute('data-fb')] = x.value; });
+  return o;
+}
+// Eingabe im Brief: Text speichern (pruefStand, verzögert), Zähler/Stufe/Briefform nachführen, Papier wachsen lassen.
+function fbEingabe(b, q, t){
+  var alt = fbLesen(b.ans[q.id]); if(!alt) return;
+  var el = document.getElementById('prBank'), o = fbAusDom(el, alt.kopf), fb = q.feldbrief || {}, n = fbWoerter(o.text);
+  pruefBankSetze(fbKodieren(o));
+  var st = document.getElementById('fbStand'); if(st) st.innerHTML = fbStandHtml(fb, n);
+  var bl = el.querySelector('.fb-blatt');
+  if(bl){ bl.setAttribute('data-stufe', fbStufe(fb, n)); if(t.tagName === 'TEXTAREA') fbLayout(bl); }
+  ['ort', 'anrede', 'gruss'].forEach(function(k){
+    var s = document.getElementById('fbForm_' + k); if(!s) return;
+    var ok = !!fbText(o[k], 80); s.className = ok ? 'ok' : ''; s.textContent = (ok ? '✓ ' : '○ ') + {ort:'Ort und Datum', anrede:'Anrede', gruss:'Gruss'}[k];
+  });
+  var w = el.querySelector('[data-fbwechsel]'); if(w && o.text.trim()) w.parentNode.innerHTML = esc(alt.kopf);
+}
+function fbKlick(t, b, q){
+  var fb = q.feldbrief || {};
+  if(t.hasAttribute('data-fbrolle')){
+    var r = fbRolle(fb, t.getAttribute('data-fbrolle')); if(!r) return true;
+    pruefBankSetze(fbKodieren({kopf:r.id + ' · ' + r.titel + ' · ' + (FB_PAPIER[r.papier] || FB_PAPIER.front).name}));
+    pruefBankZeichnen(); return true;
+  }
+  if(t.hasAttribute('data-fbwechsel')){
+    var o = fbLesen(b.ans[q.id]);
+    if(o && !o.text.trim()){ pruefBankSetze(''); pruefBankZeichnen(); }
+    return true;
+  }
+  if(t.hasAttribute('data-fbtab')){
+    b.fbTab = t.getAttribute('data-fbtab');
+    var hi = document.getElementById('fbHilfe'); if(hi) hi.innerHTML = fbHilfeHtml(fb, fbLesen(b.ans[q.id]), b.fbTab);
+    return true;
+  }
+  if(t.hasAttribute('data-fbbild')){ t.classList.toggle('gross'); return true; }
+  return false;
+}
+// Vor der Abgabe: Mindestlänge jedes Briefs (die Lehrperson kann trotzdem jederzeit beenden).
+function fbAbgabeSperre(b){
+  for(var i = 0; i < b.fragen.length; i++){
+    var q = b.fragen[i]; if(!(q.typ === 'offen' && q.feldbrief)) continue;
+    var o = fbLesen(b.ans[q.id]), n = o ? fbWoerter(o.text) : 0, min = q.feldbrief.min || 120;
+    if(n < min) return 'Dein Brief hat erst <b>'+n+'</b> Wörter. Abgeben kannst du ab <b>'+min+'</b> Wörtern – es fehlen noch '+(min - n)+'.';
+  }
+  return '';
+}
+function fbAbgabeFehlt(b){
+  var fehlt = [];
+  b.fragen.forEach(function(q){
+    if(!(q.typ === 'offen' && q.feldbrief)) return;
+    var o = fbLesen(b.ans[q.id]) || {};
+    if(!fbText(o.ort, 80)) fehlt.push('Ort und Datum'); if(!fbText(o.anrede, 80)) fehlt.push('Anrede'); if(!fbText(o.gruss, 80)) fehlt.push('Gruss');
+  });
+  return fehlt;
+}
+// 📽️ Brief gross zeigen (Korrektur der Lehrperson → Beamer; Schüler:in → Resultat).
+function fbBeamer(s){
+  var o = fbLesen(s); if(!o) return;
+  var alt = document.getElementById('fbBeamer'); if(alt) alt.remove();
+  var d = document.createElement('div');
+  d.id = 'fbBeamer'; d.className = 'fb-beamer';
+  d.innerHTML = '<button type="button" class="fb-beamer-zu" aria-label="Schliessen">✕</button><div class="fb-beamer-in">'+fbBlattHtml(o, o.papier, false, null)+'</div>';
+  document.body.appendChild(d);
+  var bl = d.querySelector('.fb-blatt');
+  fbLayout(bl);
+  function neu(){ fbLayout(bl); }
+  function taste(e){ if(e.key === 'Escape') zu(); }
+  function zu(){
+    window.removeEventListener('resize', neu); document.removeEventListener('keydown', taste);
+    try{ if(document.fullscreenElement === d) document.exitFullscreen().catch(function(){}); }catch(e){}
+    d.remove();
+  }
+  window.addEventListener('resize', neu); document.addEventListener('keydown', taste);
+  d.querySelector('.fb-beamer-zu').addEventListener('click', zu);
+  try{ if(d.requestFullscreen) d.requestFullscreen().then(function(){ setTimeout(neu, 80); }).catch(function(){}); }catch(e){}
+}
+document.addEventListener('click', function(e){
+  var t = e.target.closest && e.target.closest('[data-fbzeigen]');
+  if(t) fbBeamer(FB_ZEIGEN[+t.getAttribute('data-fbzeigen')]);
+});
 function pruefBankHat(v){
   if(v == null || v === '') return false;
   if(Array.isArray(v)) return v.some(function(x){ return x != null; });
@@ -37158,7 +37406,11 @@ function pruefBankZeichnen(){
   var s = pruef.sess; if(!s || !s.bank) return;
   var b = s.bank, q = b.fragen[b.i], v = b.ans[q.id], n = b.fragen.length, done = pruefBankBeantwortet(b);
   rswAudioStopp();
+  var elFb = document.getElementById('prBank');
+  if(elFb) elFb.classList.toggle('fb-breit', !!(q.typ === 'offen' && q.feldbrief));
+  if(b.fbRO){ try{ b.fbRO.disconnect(); }catch(e){} b.fbRO = null; }
   if(q.typ === 'diktat'){ pruefDiktatZeichnen(b, q, v); return; }
+  if(q.typ === 'offen' && q.feldbrief){ pruefFeldbriefZeichnen(b, q, v); return; }
   var h = '<div class="pr-q-kopf"><span class="pr-badge">'+esc(q.kat)+'</span>'+(+q.punkte > 0 ? '<span class="pr-q-pkt">'+pruefZahlText(+q.punkte)+' P.</span>' : '')+'<span>Frage '+(b.i+1)+' von '+n+' · '+done+' beantwortet</span></div>';
   h += '<div class="pr-q-bar"><div style="width:'+Math.round(done / n * 100)+'%"></div></div>';
   if(q.kontext) h += '<p class="pr-q-kontext">'+esc(q.kontext)+'</p>';
@@ -37224,6 +37476,7 @@ function pruefBankSetze(v){
 function pruefBankKlick(e){
   var s = pruef.sess; if(!s || !s.bank || s.ending) return;
   var b = s.bank, q = b.fragen[b.i], t = e.target.closest('button'); if(!t) return;
+  if(q.feldbrief && fbKlick(t, b, q)) return;
   if((q.typ === 'luecke' || q.typ === 'hoeren') && rswKlick(t, b, q)) return;
   if(t.hasAttribute('data-akz')){ var ai = document.getElementById('prBankIn'); if(ai) kkAkzentEinfuegen(ai, t.getAttribute('data-akz')); return; }
   if(t.hasAttribute('data-v')){
@@ -37254,6 +37507,7 @@ function pruefBankKlick(e){
 function pruefBankEingabe(e){
   var s = pruef.sess; if(!s || !s.bank || s.ending) return;
   var b = s.bank, q = b.fragen[b.i], t = e.target;
+  if(t.hasAttribute && t.hasAttribute('data-fb')){ if(e.type === 'input') fbEingabe(b, q, t); return; }
   if((q.typ === 'luecke' || q.typ === 'hoeren') && rswEingabe(e, b, q)) return;
   if(t.id === 'prDiktatIn'){
     if(e.type !== 'input') return;
@@ -37283,6 +37537,14 @@ function pruefBankEingabe(e){
 function pruefBankAbgeben(sofort){
   var s = pruef.sess; if(!s || !s.bank || s.ending) return;
   var b = s.bank;
+  if(!sofort && b.fragen.some(function(q){ return q.feldbrief; })){
+    var sperre = fbAbgabeSperre(b), fehlt = fbAbgabeFehlt(b);
+    document.getElementById('prBankConfirm').innerHTML = '<div class="pr-q-confirm"><p>'+(sperre ||
+      ((fehlt.length ? 'Im Brief fehlt noch: <b>'+esc(fehlt.join(', '))+'</b>. ' : '')+'Brief jetzt abgeben? Danach kannst du nichts mehr ändern.'))+'</p><div class="modal-actions">'+
+      (sperre ? '<button class="btn btn-primary btn-sm" data-nein="1" type="button">Weiterschreiben</button>'
+        : '<button class="btn btn-ghost btn-sm" data-nein="1" type="button">Zurück</button><button class="btn btn-primary btn-sm" data-ok="1" type="button">Abgeben</button>')+'</div></div>';
+    return;
+  }
   if(!sofort){
     var offen = b.fragen.length - pruefBankBeantwortet(b), diktat = b.fragen[0] && b.fragen[0].typ === 'diktat';
     document.getElementById('prBankConfirm').innerHTML = '<div class="pr-q-confirm"><p>'+
@@ -38433,6 +38695,7 @@ function pruefAusConfig(cfg){
         else if(o.typ === 'fill') f = {typ:'text', frage:q, loesung:(o.accept || []).map(String), locker:true};
         else if(o.typ === 'match') f = {typ:'zuordnen', frage:q, links:(o.pairs || []).map(function(x){ return x[0]; }), rechts:(o.pairs || []).map(function(x){ return x[1]; })};
         else f = {typ:'offen', frage:q, loesung:String(o.a || o.answer || ''), stichworte:o.stichworte};
+        if(f.typ === 'offen' && o.feldbrief) f.feldbrief = fbCfgSauber(o.feldbrief);
         f.punkte = +o.punkte > 0 ? +o.punkte : null;
         if(Array.isArray(o.lz)) f.lz = o.lz;
         // 🖼️ Bild zur Online-Frage: "bild" an der Frage oder an «online» – ein Schlüssel aus
