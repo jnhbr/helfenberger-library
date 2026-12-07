@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=1b9a383c89">
+<link rel="stylesheet" href="app/stil.css?v=dcfc6fbc55">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=ab0ec4dbee" defer></script>
+<script src="app/neuigkeiten.js?v=8d86aa0d80" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -36710,6 +36710,11 @@ function pruefFrageBauen(f, lv, id, katName, bild, rnd){
   else if(f.typ === 'tf'){ L.loesung = f.loesung; L.anzeige = f.loesung ? 'Wahr' : 'Falsch'; }
   else if(f.typ === 'text'){ L.loesung = f.loesung; L.anzeige = f.loesung[0] || ''; if(f.locker) L.locker = true; }
   else if(f.typ === 'offen'){ L.loesung = f.loesung; L.stichworte = f.feldbrief ? [] : pruefStichworte(f.loesung, f.begriff); L.anzeige = f.loesung; }   // ✉️ Brief: keine Stichwort-Vorkorrektur
+  else if(f.typ === 'luecke' && f.imp){   // 🧱 Kasten aus der Prüfungsdatei
+    q.teile = f.teile; q.imp = true; if(f.raster) q.raster = f.raster;
+    L.gaps = f.gaps; L.stw = f.stw || {}; L.punkte = f.gaps.length || 1;
+    L.anzeige = f.gaps.map(function(x){ return String(x).split(' / ')[0]; }).join(' · ');
+  }
   else if(f.typ === 'diktat'){ L.text = f.text; L.alt = f.alt || []; L.punkte = pruefDiktatTokens(f.text.join(' ')).length || 1; L.anzeige = ''; }
   else if(f.typ === 'zahl'){ q.einheit = f.einheit || ''; L.loesung = f.loesung; L.anzeige = String(f.loesung.wert).replace('.', ',') + (f.einheit ? ' ' + f.einheit : ''); }
   else if(f.typ === 'zuordnen'){
@@ -36865,6 +36870,39 @@ function pruefZahl(s){
 // der Lösung. Handkorrektur: korrektur[frageId] = Punkte (ältere: true/false).
 // fb = t.kiFeedback (optional, von der Korrekturzentrale auf Jans Mac geschrieben): Rückmeldung pro
 // offene Frage ersetzt den Stichwort-Hinweis; Stärken/nächste Schritte zeigt pruefKiFeedbackHtml.
+// 🧱 Kasten: jede Lücke zählt gleich viel (Punkte der Aufgabe / Anzahl Lücken). Kreuzfelder/Auswahl genau, Kurzantworten
+// locker (kleine Tippfehler, Gross/klein egal), Satz-Zellen über Stichwörter – oder von Hand/Korrekturzentrale
+// mit korrektur['<qid>_g<g>'] (Punkte dieser Zelle). d.gaps sagt der Korrekturzentrale, welche Zellen offen sind.
+function pruefKastenBewerten(q, L, v, korrektur, fbFragen){
+  fbFragen = fbFragen || {};
+  var teile = (q.teile || []).filter(function(x){ return x && typeof x === 'object'; });
+  var n = teile.length || 1, ant = rswAnsListe(v, rswGapZahl(q));
+  var max = +q.punkte > 0 ? +q.punkte : (L.punkte || n), unit = max / n;
+  var pkt = 0, fehler = [], gaps = [], fbT = [], hand = pruefKorr(korrektur, q.id, max);
+  teile.forEach(function(x){
+    var e = String((L.gaps || [])[x.g] || ''), a = ant[x.g], p = 0, lab = x.l ? x.l + ': ' : '';
+    if(x.offen){
+      var gid = q.id + '_g' + x.g, h = pruefKorr(korrektur, gid, unit);
+      var o = h != null ? {pkt:h, hinweis:''} : pruefOffenBewerten(a, {stichworte:(L.stw || {})[x.g] || []}, unit);
+      p = o.pkt;
+      gaps.push({id:gid, offen:true, pkt:p, max:unit, hand:h != null, hinweis:o.hinweis});
+      if(fbFragen[gid]) fbT.push(lab + fbFragen[gid]);
+      else if(p < unit) fehler.push(lab + (a ? '«' + String(a).slice(0, 80) + '»' : '(leer)') + ' → ' + e.slice(0, 80));
+    } else {
+      var ok = x.o ? a === e : !!pruefKurzOk(a, e.split(' / '));
+      p = ok ? unit : 0;
+      if(!ok) fehler.push(lab + (a ? '«' + a + '»' : '(leer)') + ' → «' + e.split(' / ')[0] + '»');
+    }
+    pkt += p;
+  });
+  pkt = Math.abs(pkt - max) < 0.01 ? max : pruefHalb(pkt);
+  if(hand != null) pkt = hand;
+  var hat = ant.some(function(x){ return x != null && x !== ''; });
+  return {id:q.id, typ:q.typ, f:q.frage, kat:q.kat,
+    a:hat ? teile.map(function(x){ return (x.l ? x.l + ': ' : '') + (ant[x.g] || '–'); }).join(' · ') : '–',
+    r:L.anzeige || '', ok:pkt >= max, teil:pkt > 0 && pkt < max, pkt:pkt, max:max,
+    hinweis:fbT.concat(fehler).slice(0, 16).join(' · ') || 'Alles richtig.', bloom:q.bloom || '', hand:hand != null, gaps:gaps, korr:fehler.slice(0, 12).join(' · ')};
+}
 function pruefBankBewerten(p, loes, antworten, korrektur, uid, fb){
   antworten = antworten || {}; korrektur = korrektur || {};
   var fbFragen = (fb && fb.fragen) || {};
@@ -36872,6 +36910,7 @@ function pruefBankBewerten(p, loes, antworten, korrektur, uid, fb){
   (p.fragen || []).forEach(function(q){
     var L = loes[q.id]; if(!L) return;
     if(q.typ === 'diktat'){ details = details.concat(pruefDiktatDetails(q, p.diktatAlt && p.diktatAlt.length ? Object.assign({}, L, {alt:(L.alt || []).concat(p.diktatAlt)}) : L, antworten[q.id], korrektur, !!(uid && p.diktatKurz && p.diktatKurz[uid]), [p.titel, p.resourceTitel].concat(pruefAutoTitel(p, q, L)))); return; }
+    if(q.typ === 'luecke' && q.imp){ details.push(pruefKastenBewerten(q, L, antworten[q.id], korrektur, fbFragen)); return; }
     if(q.typ === 'luecke' || q.typ === 'hoeren'){ details.push(rswBewerten(q, L, antworten[q.id], korrektur)); return; }
     var v = antworten[q.id], max = +q.punkte > 0 ? +q.punkte : (L.punkte || 1), pkt = 0, a = '–', hinweis = '';
     if(q.typ === 'mc' && Array.isArray(L.loesung)){
@@ -37131,7 +37170,14 @@ function pruefDiktatWoerter(t){ return pruefDiktatTokens(t).filter(function(x){ 
 
 function pruefBankStart(p, sess, ov, saved){
   var fragen = (p.fragen || []).slice();
-  if(p.cfg && p.cfg.mischen) fragen = pruefMischen(fragen, pruefRng(pruefPersonSeed(state.user.uid)));
+  if(p.cfg && p.cfg.mischen){
+    var mrnd = pruefRng(pruefPersonSeed(state.user.uid));
+    if(p.cfg.seiten){   // 📄 Seiten bleiben, wie sie sind – gemischt wird nur innerhalb einer Aufgabe
+      var gr = [];
+      fragen.forEach(function(q){ var l = gr[gr.length - 1]; if(l && q.kat && l[0].kat === q.kat) l.push(q); else gr.push([q]); });
+      fragen = [].concat.apply([], gr.map(function(g){ return pruefMischen(g, mrnd); }));
+    } else fragen = pruefMischen(fragen, mrnd);
+  }
   var ans = {};
   fragen.forEach(function(q){ if(saved && saved.hasOwnProperty(q.id)) ans[q.id] = saved[q.id]; });
   sess.bank = {p:p, fragen:fragen, i:0, ans:ans};
@@ -37141,6 +37187,7 @@ function pruefBankStart(p, sess, ov, saved){
   document.getElementById('prBank').addEventListener('click', pruefBankKlick);
   document.getElementById('prBank').addEventListener('input', pruefBankEingabe);
   document.getElementById('prBank').addEventListener('change', pruefBankEingabe);
+  document.getElementById('prBank').addEventListener('focusin', function(e){ if(e.target.hasAttribute && e.target.hasAttribute('data-in') && pruef.sess && pruef.sess.bank) pruef.sess.bank.letztesIn = e.target; });
   // Akzent-Tasten: Fokus im Antwortfeld lassen
   document.getElementById('prBank').addEventListener('pointerdown', function(e){ if(e.target.closest && e.target.closest('[data-akz]')) e.preventDefault(); });
   // ✉️ Feldbrief: nichts von aussen einfügen (vorbereiteter oder KI-Text), Enter springt ins nächste Feld.
@@ -37402,20 +37449,57 @@ function pruefBankHat(v){
   return true;
 }
 function pruefBankBeantwortet(b){ return b.fragen.filter(function(q){ return pruefBankHat(b.ans[q.id]); }).length; }
-function pruefBankZeichnen(){
-  var s = pruef.sess; if(!s || !s.bank) return;
-  var b = s.bank, q = b.fragen[b.i], v = b.ans[q.id], n = b.fragen.length, done = pruefBankBeantwortet(b);
-  rswAudioStopp();
-  var elFb = document.getElementById('prBank');
-  if(elFb) elFb.classList.toggle('fb-breit', !!(q.typ === 'offen' && q.feldbrief));
-  if(b.fbRO){ try{ b.fbRO.disconnect(); }catch(e){} b.fbRO = null; }
-  if(q.typ === 'diktat'){ pruefDiktatZeichnen(b, q, v); return; }
-  if(q.typ === 'offen' && q.feldbrief){ pruefFeldbriefZeichnen(b, q, v); return; }
-  var h = '<div class="pr-q-kopf"><span class="pr-badge">'+esc(q.kat)+'</span>'+(+q.punkte > 0 ? '<span class="pr-q-pkt">'+pruefZahlText(+q.punkte)+' P.</span>' : '')+'<span>Frage '+(b.i+1)+' von '+n+' · '+done+' beantwortet</span></div>';
-  h += '<div class="pr-q-bar"><div style="width:'+Math.round(done / n * 100)+'%"></div></div>';
+/* 📄 Seiten (07.12.2026, Jan): Importierte Prüfungen (p.cfg.seiten) zeigen eine Aufgabe pro Seite wie auf Papier –
+   aufeinanderfolgende Fragen derselben Aufgabe (q.kat) stehen zusammen, unten Aufgabe 1 … n. Sonst eine Frage pro Seite.
+   b.i = erste Frage der aktuellen Seite. Jede Frage steht in einem Block [data-qid]; Klicks/Eingaben finden ihre Frage darüber. */
+function pruefBankSeiten(b){
+  if(b.seiten) return b.seiten;
+  var an = !!(b.p && b.p.cfg && b.p.cfg.seiten), s = [];
+  b.fragen.forEach(function(q, i){
+    var last = s[s.length - 1], q0 = last && b.fragen[last[0]];
+    if(an && q0 && q.kat && q0.kat === q.kat && !q.feldbrief && !q0.feldbrief && q.typ !== 'diktat' && q0.typ !== 'diktat') last.push(i);
+    else s.push([i]);
+  });
+  return (b.seiten = s);
+}
+function pruefBankSeite(b){ var s = pruefBankSeiten(b); for(var k = 0; k < s.length; k++) if(s[k].indexOf(b.i) >= 0) return k; return 0; }
+function pruefBankFrageVon(b, el){
+  var bl = el && el.closest ? el.closest('[data-qid]') : null, id = bl && bl.getAttribute('data-qid');
+  return (id && b.fragen.filter(function(x){ return x.id === id; })[0]) || b.fragen[b.i];
+}
+function pruefBankStandText(b){
+  var s = pruefBankSeiten(b), n = b.fragen.length, d = pruefBankBeantwortet(b);
+  if(s.length < n) return 'Aufgabe ' + (pruefBankSeite(b) + 1) + ' von ' + s.length + ' · ' + d + ' von ' + n + ' Teilen beantwortet';
+  return 'Frage ' + (b.i + 1) + ' von ' + n + ' · ' + d + ' beantwortet';
+}
+function pruefBankSeiteFertig(b, sx){ return sx.every(function(i){ return pruefBankHat(b.ans[b.fragen[i].id]); }); }
+function pruefBankKopfNachfuehren(b){
+  var kopf = document.getElementById('prBankStand');
+  if(kopf) kopf.textContent = pruefBankStandText(b);
+  var bar = document.querySelector('#prBank .pr-q-bar div');
+  if(bar) bar.style.width = Math.round(pruefBankBeantwortet(b) / b.fragen.length * 100) + '%';
+  pruefBankSeiten(b).forEach(function(sx){
+    var dot = document.querySelector('#prBank .pr-q-dots [data-go="' + sx[0] + '"]');
+    if(dot) dot.classList.toggle('done', pruefBankSeiteFertig(b, sx));
+  });
+}
+// Gemeinsamer Anfang «Auftrag — » aller Fragen einer Seite: steht einmal oben statt in jeder Frage.
+function pruefBankPraefix(qs){
+  if(qs.length < 2) return '';
+  var m = String(qs[0].frage || '').match(/^(.*? — )/);
+  return m && qs.every(function(q){ return String(q.frage || '').indexOf(m[1]) === 0; }) ? m[1] : '';
+}
+function pruefBankBlockHtml(b, q){
+  var v = b.ans[q.id], info = b.seiteInfo || {}, mehrere = !!info.mehrere;
+  var frage = String(q.frage || '');
+  if(info.praefix && frage.indexOf(info.praefix) === 0) frage = frage.slice(info.praefix.length);
+  // Teile einer Aufgabe wie auf Papier: a), b), c) … (ausser sie sind schon so beschriftet)
+  var tn = mehrere && info.ids ? info.ids.indexOf(q.id) : -1;
+  if(tn >= 0 && tn < 26 && !/^\s*[a-z]\)/i.test(frage)) frage = String.fromCharCode(97 + tn) + ') ' + frage;
+  var h = '<div class="pr-q-block' + (mehrere ? ' pr-q-teil' : '') + '" data-qid="' + esc(q.id) + '">';
   if(q.kontext) h += '<p class="pr-q-kontext">'+esc(q.kontext)+'</p>';
   if(q.bild != null && b.p.bilder && b.p.bilder[q.bild]) h += '<div class="pr-q-bild">'+b.p.bilder[q.bild]+'</div>';
-  h += '<p class="pr-q-frage">'+esc(q.frage)+'</p>';
+  h += '<p class="pr-q-frage">'+esc(frage)+(mehrere && +q.punkte > 0 ? ' <span class="pr-q-tpkt">('+pruefZahlText(+q.punkte)+' P.)</span>' : '')+'</p>';
   if(q.typ === 'luecke' || q.typ === 'hoeren'){
     h += rswFrageHtml(q, v);
   } else if(q.typ === 'mc' && q.mehrfach){
@@ -37427,12 +37511,12 @@ function pruefBankZeichnen(){
   } else if(q.typ === 'tf'){
     h += '<div class="pr-q-opts pr-q-tf"><button class="pr-q-opt'+(v === true ? ' sel' : '')+'" data-v="true" type="button">Wahr</button><button class="pr-q-opt'+(v === false ? ' sel' : '')+'" data-v="false" type="button">Falsch</button></div>';
   } else if(q.typ === 'text'){
-    h += '<input type="text" class="modal-input pr-q-in" id="prBankIn" autocomplete="off" spellcheck="false" placeholder="Deine Antwort …" value="'+esc(v || '')+'">';
+    h += '<input type="text" class="modal-input pr-q-in" data-in="1"'+(mehrere ? '' : ' id="prBankIn"')+' autocomplete="off" spellcheck="false" placeholder="Deine Antwort …" value="'+esc(v || '')+'">';
     if(b.p.akzente && b.p.akzente.length) h += kkAkzentLeisteHtml(b.p.akzente);
   } else if(q.typ === 'offen'){
-    h += '<textarea class="modal-input pr-q-in pr-q-offen" id="prBankIn" rows="6" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" placeholder="Deine Antwort in ganzen Sätzen …">'+esc(v || '')+'</textarea>';
+    h += '<textarea class="modal-input pr-q-in pr-q-offen" data-in="1"'+(mehrere ? '' : ' id="prBankIn"')+' rows="'+(mehrere ? 4 : 6)+'" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" placeholder="Deine Antwort in ganzen Sätzen …">'+esc(v || '')+'</textarea>';
   } else if(q.typ === 'zahl'){
-    h += '<div class="pr-q-zahl"><input type="text" inputmode="decimal" class="modal-input pr-q-in" id="prBankIn" autocomplete="off" placeholder="Zahl eingeben …" value="'+esc(v || '')+'">'+(q.einheit ? '<span>'+esc(q.einheit)+'</span>' : '')+'</div>';
+    h += '<div class="pr-q-zahl"><input type="text" inputmode="decimal" class="modal-input pr-q-in" data-in="1"'+(mehrere ? '' : ' id="prBankIn"')+' autocomplete="off" placeholder="Zahl eingeben …" value="'+esc(v || '')+'">'+(q.einheit ? '<span>'+esc(q.einheit)+'</span>' : '')+'</div>';
   } else if(q.typ === 'zuordnen'){
     var arr = Array.isArray(v) ? v : [];
     h += '<div class="pr-q-match">' + q.links.map(function(l, i){
@@ -37445,16 +37529,47 @@ function pruefBankZeichnen(){
       return '<div class="pr-q-orow"><b>'+(pos+1)+'.</b><span>'+esc(q.items[it])+'</span><button class="btn btn-ghost btn-sm" data-up="'+pos+'" type="button"'+(pos === 0 ? ' disabled' : '')+'>▲</button><button class="btn btn-ghost btn-sm" data-down="'+pos+'" type="button"'+(pos === ord.length-1 ? ' disabled' : '')+'>▼</button></div>';
     }).join('') + '</div>';
   }
-  h += '<div class="pr-q-nav"><button class="btn btn-ghost btn-sm" data-nav="-1" type="button"'+(b.i === 0 ? ' disabled' : '')+'>← Zurück</button>' +
-    (b.i < n-1 ? '<button class="btn btn-primary btn-sm" data-nav="1" type="button">Weiter →</button>' : '<button class="btn btn-primary btn-sm" data-abgeben="1" type="button">✉️ Abgeben</button>') + '</div>';
-  h += '<div class="pr-q-dots">' + b.fragen.map(function(x, i){ return '<button type="button" data-go="'+i+'" class="'+(i === b.i ? 'cur ' : '')+(pruefBankHat(b.ans[x.id]) ? 'done' : '')+'">'+(i+1)+'</button>'; }).join('') + '</div>';
-  if(b.i < n-1) h += '<div class="pr-q-nav" style="justify-content:center"><button class="btn btn-ghost btn-sm" data-abgeben="1" type="button">✉️ Prüfung abgeben</button></div>';
+  return h + '</div>';
+}
+// Nach einem Klick nur den Block der Frage neu zeichnen (Fokus und Scroll der anderen Fragen bleiben).
+function pruefBankBlockNeu(b, q){
+  var el = document.querySelector('#prBank [data-qid="' + q.id + '"]');
+  if(!el){ pruefBankZeichnen(); return; }
+  var tmp = document.createElement('div');
+  tmp.innerHTML = pruefBankBlockHtml(b, q);
+  el.parentNode.replaceChild(tmp.firstChild, el);
+  pruefBankKopfNachfuehren(b);
+}
+function pruefBankZeichnen(){
+  var s = pruef.sess; if(!s || !s.bank) return;
+  var b = s.bank, seiten = pruefBankSeiten(b), k = pruefBankSeite(b), idx = seiten[k];
+  b.i = idx[0];
+  var q = b.fragen[b.i], v = b.ans[q.id], n = b.fragen.length, done = pruefBankBeantwortet(b), mehr = seiten.length < n;
+  rswAudioStopp();
+  var elFb = document.getElementById('prBank');
+  if(elFb) elFb.classList.toggle('fb-breit', !!(q.typ === 'offen' && q.feldbrief));
+  if(b.fbRO){ try{ b.fbRO.disconnect(); }catch(e){} b.fbRO = null; }
+  if(q.typ === 'diktat'){ pruefDiktatZeichnen(b, q, v); return; }
+  if(q.typ === 'offen' && q.feldbrief){ pruefFeldbriefZeichnen(b, q, v); return; }
+  var qs = idx.map(function(i){ return b.fragen[i]; });
+  b.seiteInfo = {mehrere:qs.length > 1, praefix:pruefBankPraefix(qs), ids:qs.map(function(x){ return x.id; })};
+  var pk = qs.reduce(function(sm, x){ return sm + (+x.punkte > 0 ? +x.punkte : 0); }, 0);
+  var h = '<div class="pr-q-kopf"><span class="pr-badge">'+esc(q.kat)+'</span>'+(pk > 0 ? '<span class="pr-q-pkt">'+pruefZahlText(Math.round(pk * 100) / 100)+' P.</span>' : '')+'<span id="prBankStand">'+esc(pruefBankStandText(b))+'</span></div>';
+  h += '<div class="pr-q-bar"><div style="width:'+Math.round(done / n * 100)+'%"></div></div>';
+  if(b.seiteInfo.praefix) h += '<p class="pr-q-frage">'+esc(b.seiteInfo.praefix.replace(/ — $/, ''))+'</p>';
+  qs.forEach(function(x){ h += pruefBankBlockHtml(b, x); });
+  h += '<div class="pr-q-nav"><button class="btn btn-ghost btn-sm" data-nav="-1" type="button"'+(k === 0 ? ' disabled' : '')+'>← Zurück</button>' +
+    (k < seiten.length-1 ? '<button class="btn btn-primary btn-sm" data-nav="1" type="button">Weiter →</button>' : '<button class="btn btn-primary btn-sm" data-abgeben="1" type="button">✉️ Abgeben</button>') + '</div>';
+  h += '<div class="pr-q-dots">' + seiten.map(function(sx, kk){ return '<button type="button" data-go="'+sx[0]+'" class="'+(kk === k ? 'cur ' : '')+(pruefBankSeiteFertig(b, sx) ? 'done' : '')+'"'+(mehr ? ' title="Aufgabe '+(kk+1)+'"' : '')+'>'+(kk+1)+'</button>'; }).join('') + '</div>';
+  if(k < seiten.length-1) h += '<div class="pr-q-nav" style="justify-content:center"><button class="btn btn-ghost btn-sm" data-abgeben="1" type="button">✉️ Prüfung abgeben</button></div>';
   h += '<div id="prBankConfirm"></div>';
   var el = document.getElementById('prBank');
   el.innerHTML = h;
-  var inp = document.getElementById('prBankIn');
-  if(inp) setTimeout(function(){ try{ inp.focus({preventScroll:true}); }catch(e){} }, 30);
-  if(q.typ === 'luecke' || q.typ === 'hoeren') rswNachZeichnen(q);
+  b.letztesIn = null;
+  var inp = el.querySelector('[data-in]');
+  if(inp && qs.length === 1) setTimeout(function(){ try{ inp.focus({preventScroll:true}); }catch(e){} }, 30);
+  qs.forEach(function(x){ if(x.typ === 'luecke' || x.typ === 'hoeren') rswNachZeichnen(x); });
+  if(qs.length > 1) try{ el.scrollTop = 0; window.scrollTo(0, 0); }catch(e){}
 }
 function pruefDiktatZeichnen(b, q, v){
   var h = '<div class="pr-q-kopf"><span class="pr-badge">✍️ Diktat</span><span id="prDiktatZahl">'+pruefDiktatWoerter(v)+' Wörter</span></div>';
@@ -37468,37 +37583,42 @@ function pruefDiktatZeichnen(b, q, v){
   ['paste', 'drop'].forEach(function(ev){ ta.addEventListener(ev, function(e){ e.preventDefault(); }); });
   setTimeout(function(){ try{ ta.focus({preventScroll:true}); ta.selectionStart = ta.selectionEnd = ta.value.length; }catch(e){} }, 30);
 }
-function pruefBankSetze(v){
-  var s = pruef.sess, b = s.bank, q = b.fragen[b.i];
+function pruefBankSetze(v, q){
+  var s = pruef.sess, b = s.bank;
+  q = q || b.fragen[b.i];
   b.ans[q.id] = v;
   pruefStand(s, Object.assign({}, b.ans), q.typ === 'diktat' ? pruefDiktatWoerter(v) : pruefBankBeantwortet(b));
 }
 function pruefBankKlick(e){
   var s = pruef.sess; if(!s || !s.bank || s.ending) return;
-  var b = s.bank, q = b.fragen[b.i], t = e.target.closest('button'); if(!t) return;
+  var b = s.bank, t = e.target.closest('button'); if(!t) return;
+  var q = pruefBankFrageVon(b, t);
   if(q.feldbrief && fbKlick(t, b, q)) return;
   if((q.typ === 'luecke' || q.typ === 'hoeren') && rswKlick(t, b, q)) return;
-  if(t.hasAttribute('data-akz')){ var ai = document.getElementById('prBankIn'); if(ai) kkAkzentEinfuegen(ai, t.getAttribute('data-akz')); return; }
+  if(t.hasAttribute('data-akz')){ var ai = b.letztesIn || document.querySelector('#prBank [data-in]'); if(ai) kkAkzentEinfuegen(ai, t.getAttribute('data-akz')); return; }
   if(t.hasAttribute('data-v')){
     var raw = t.getAttribute('data-v');
     if(q.typ === 'mc' && q.mehrfach){
       var gw = Array.isArray(b.ans[q.id]) ? b.ans[q.id].slice() : [], wi = gw.indexOf(+raw);
       if(wi >= 0) gw.splice(wi, 1); else gw.push(+raw);
       gw.sort(function(x, y){ return x - y; });
-      pruefBankSetze(gw.length ? gw : null);
-      pruefBankZeichnen(); return;
+      pruefBankSetze(gw.length ? gw : null, q);
+      pruefBankBlockNeu(b, q); return;
     }
-    pruefBankSetze(q.typ === 'tf' ? raw === 'true' : +raw);
-    pruefBankZeichnen(); return;
+    pruefBankSetze(q.typ === 'tf' ? raw === 'true' : +raw, q);
+    pruefBankBlockNeu(b, q); return;
   }
   if(t.hasAttribute('data-up') || t.hasAttribute('data-down')){
     var ord = Array.isArray(b.ans[q.id]) ? b.ans[q.id].slice() : q.items.map(function(x, i){ return i; });
     var pos = +(t.getAttribute('data-up') || t.getAttribute('data-down')), ziel = t.hasAttribute('data-up') ? pos - 1 : pos + 1;
     if(ziel < 0 || ziel >= ord.length) return;
     var tmp = ord[pos]; ord[pos] = ord[ziel]; ord[ziel] = tmp;
-    pruefBankSetze(ord); pruefBankZeichnen(); return;
+    pruefBankSetze(ord, q); pruefBankBlockNeu(b, q); return;
   }
-  if(t.hasAttribute('data-nav')){ b.i = Math.max(0, Math.min(b.fragen.length-1, b.i + (+t.getAttribute('data-nav')))); pruefBankZeichnen(); return; }
+  if(t.hasAttribute('data-nav')){
+    var sn = pruefBankSeiten(b), kn = Math.max(0, Math.min(sn.length - 1, pruefBankSeite(b) + (+t.getAttribute('data-nav'))));
+    b.i = sn[kn][0]; pruefBankZeichnen(); return;
+  }
   if(t.hasAttribute('data-go')){ b.i = +t.getAttribute('data-go'); pruefBankZeichnen(); return; }
   if(t.hasAttribute('data-abgeben')){ pruefBankAbgeben(false); return; }
   if(t.hasAttribute('data-ok')){ pruefBankAbgeben(true); return; }
@@ -37506,7 +37626,7 @@ function pruefBankKlick(e){
 }
 function pruefBankEingabe(e){
   var s = pruef.sess; if(!s || !s.bank || s.ending) return;
-  var b = s.bank, q = b.fragen[b.i], t = e.target;
+  var b = s.bank, t = e.target, q = pruefBankFrageVon(b, t);
   if(t.hasAttribute && t.hasAttribute('data-fb')){ if(e.type === 'input') fbEingabe(b, q, t); return; }
   if((q.typ === 'luecke' || q.typ === 'hoeren') && rswEingabe(e, b, q)) return;
   if(t.id === 'prDiktatIn'){
@@ -37516,20 +37636,18 @@ function pruefBankEingabe(e){
     if(z) z.textContent = pruefDiktatWoerter(t.value) + ' Wörter';
     return;
   }
-  if(t.id === 'prBankIn'){
+  if(t.hasAttribute && t.hasAttribute('data-in')){
     if(e.type !== 'input') return;
-    pruefBankSetze(t.value.trim() ? t.value : '');
+    b.letztesIn = t;
+    pruefBankSetze(t.value.trim() ? t.value : '', q);
     // Nur Zähler/Punkte nachführen, nicht neu zeichnen (sonst springt der Cursor).
-    var kopf = document.querySelector('.pr-q-kopf span:last-child');
-    if(kopf) kopf.textContent = 'Frage '+(b.i+1)+' von '+b.fragen.length+' · '+pruefBankBeantwortet(b)+' beantwortet';
-    var dot = document.querySelector('.pr-q-dots [data-go="'+b.i+'"]');
-    if(dot) dot.classList.toggle('done', pruefBankHat(b.ans[q.id]));
+    pruefBankKopfNachfuehren(b);
     return;
   }
   if(t.hasAttribute('data-li') && e.type === 'change'){
     var arr = Array.isArray(b.ans[q.id]) ? b.ans[q.id].slice() : q.links.map(function(){ return null; });
     arr[+t.getAttribute('data-li')] = t.value === '' ? null : +t.value;
-    pruefBankSetze(arr); pruefBankZeichnen();
+    pruefBankSetze(arr, q); pruefBankBlockNeu(b, q);
   }
 }
 // Die Rückfrage steht IN der Prüfung: ein normales Modal läge ausserhalb des
@@ -38529,7 +38647,7 @@ async function pruefImportEditor(){
       zeitMin:Math.min(300, Math.max(0, Math.round(+document.getElementById('prZeit').value || 0))) || null,
       art:'bank', diktat:false, resourceId:resource ? resource.id : '', subject:resource ? resource.subject || '' : '', resourceTitel:resource ? resource.title || resource.fileName || '' : '',
       contentId:resource ? resourceContentId(resource) : '', akzente:null, seed:seed, fragen:fragen, bilder:bild.liste, maxPunkte:maxP,
-      cfg:{optionen:{}, optNamen:{}, anzahl:fragen.length, mischen:false, baukasten:true, importiert:{datei:dateiName, titel:String(cfg.titel || '')}},
+      cfg:{optionen:{}, optNamen:{}, anzahl:fragen.length, mischen:false, baukasten:true, seiten:true, importiert:{datei:dateiName, titel:String(cfg.titel || '')}},
       status:'entwurf', resultateFrei:false, createdAt:serverTimestamp(), createdBy:state.user.uid};
     Object.assign(data, pruefFuerDaten(null));
     if(JSON.stringify(data).length > 900000){ toast('Die Prüfung ist zu gross.'); return; }
@@ -38678,6 +38796,52 @@ function pruefDateiMeldung(err){
   console.error('Prüfungsdatei', err);
   return 'Die Datei liess sich nicht lesen: ' + (err && err.message || String(err));
 }
+/* 🧱 Kasten (07.12.2026, Jan): Tabellen und Lückentexte der Prüfungsdatei werden EINE Aufgabe wie auf Papier
+   statt einer Frage pro Zeile. typ 'luecke' mit q.imp (Lücken locker bewertet wie Kurzantworten), bei Tabellen
+   q.raster = {kopf, zeilen:[{z:[Zelle]}], sp} (Firestore kennt keine Arrays in Arrays). Zelle: Text | {g} | {g, x:'Spalte'} (Kreuzfeld).
+   Lücke in q.teile: {g, w, l} Kurzantwort · {g, offen:1, l} Satz (Stichwort-Vorkorrektur, Korrekturzentrale pro Zelle
+   als «<qid>_g<g>») · {g, o:[…], l} Auswahl (Kreuzfelder einer Zeile bzw. Liste). l = Beschriftung für Korrektur und Rückmeldung. */
+function pruefKastenAusTabelle(tab, frage){
+  var kopf = (tab.kopf || []).map(String), zeilen = tab.zeilen || [];
+  var istL = function(c){ return c && typeof c === 'object' && c.loesung != null; };
+  var kreuzSp = [];
+  kopf.forEach(function(x, j){ if(j && zeilen.some(function(z){ return istL(z[j]) && /^x$/i.test(String(z[j].loesung).trim()); })) kreuzSp.push(j); });
+  if(kreuzSp.length < 2) kreuzSp = [];
+  // Eine Spalte ist ganz Satz-Zelle, sobald eine ihrer Lösungen ein Satz ist (sonst «macht die Gesetze» Wortfeld, die Nachbarn Satzfelder).
+  var satzSp = {};
+  kopf.forEach(function(x, j){ if(zeilen.some(function(z){ return istL(z[j]) && kreuzSp.indexOf(j) < 0 && !pruefKurzeAntwort(String(z[j].loesung)); })) satzSp[j] = 1; });
+  var teile = [], gaps = [], stw = {}, rows = [];
+  zeilen.forEach(function(z){
+    var label = z.filter(function(c){ return !istL(c) && String(c == null ? '' : c).trim(); }).map(String).join(' · ');
+    var zellen = [], kg = -1, js = kreuzSp.filter(function(j){ return istL(z[j]); });
+    if(js.length){ kg = gaps.length; teile.push({g:kg, o:kreuzSp.map(function(j){ return kopf[j]; }), l:label}); gaps.push(kopf[js[0]]); }
+    z.forEach(function(c, j){
+      if(kreuzSp.indexOf(j) >= 0){ zellen.push(kg >= 0 ? {g:kg, x:kopf[j]} : ''); return; }
+      if(!istL(c)){ zellen.push(String(c == null ? '' : c)); return; }
+      var l = String(c.loesung), g = gaps.length, lab = (label ? label + ' → ' : '') + String(kopf[j] || '').replace(/\?\s*$/, '');
+      if(!satzSp[j] && pruefKurzeAntwort(l)){ teile.push({g:g, w:Math.max(8, Math.min(24, l.length + 4)), l:lab}); gaps.push(pruefVarianten(l).join(' / ')); }
+      else { teile.push({g:g, offen:1, l:lab}); gaps.push(l); stw[g] = pruefStichworte(l); }
+      zellen.push({g:g});
+    });
+    rows.push({z:zellen});
+  });
+  if(!gaps.length) return null;
+  return {typ:'luecke', imp:true, frage:frage, teile:teile, gaps:gaps, stw:stw,
+    raster:{kopf:kopf, zeilen:rows, sp:(tab.spalten || []).map(Number).filter(function(x){ return x > 0; })}};
+}
+function pruefKastenAusLuecken(text, frage){
+  var teile = [], gaps = [], re = /\{\{([^}]+)\}\}/g, m, last = 0;
+  function txt(s){ String(s).split('\n').forEach(function(x, i){ if(i) teile.push('\n'); if(x) teile.push(x); }); }
+  while((m = re.exec(text))){
+    if(m.index > last) txt(text.slice(last, m.index));
+    var l = m[1].trim();
+    teile.push({g:gaps.length, w:Math.max(6, Math.min(24, l.length + 3)), l:'Lücke ' + (gaps.length + 1)});
+    gaps.push(pruefVarianten(l).join(' / '));
+    last = re.lastIndex;
+  }
+  if(last < text.length) txt(text.slice(last));
+  return {typ:'luecke', imp:true, frage:frage, teile:teile, gaps:gaps, stw:{}};
+}
 function pruefAusConfig(cfg){
   var out = [];
   if(!cfg || !Array.isArray(cfg.aufgaben)) throw new Error('Keine «aufgaben» in der Datei.');
@@ -38694,6 +38858,7 @@ function pruefAusConfig(cfg){
         else if(o.typ === 'tf') f = {typ:'tf', frage:q, loesung:!!o.correct};
         else if(o.typ === 'fill') f = {typ:'text', frage:q, loesung:(o.accept || []).map(String), locker:true};
         else if(o.typ === 'match') f = {typ:'zuordnen', frage:q, links:(o.pairs || []).map(function(x){ return x[0]; }), rechts:(o.pairs || []).map(function(x){ return x[1]; })};
+        else if(o.typ === 'reihenfolge') f = {typ:'reihenfolge', frage:q, items:(o.items || []).map(String)};   // items in der richtigen Reihenfolge
         else f = {typ:'offen', frage:q, loesung:String(o.a || o.answer || ''), stichworte:o.stichworte};
         if(f.typ === 'offen' && o.feldbrief) f.feldbrief = fbCfgSauber(o.feldbrief);
         f.punkte = +o.punkte > 0 ? +o.punkte : null;
@@ -38707,54 +38872,10 @@ function pruefAusConfig(cfg){
     } else if(Array.isArray(a.optionen) && a.optionen.length){
       fr.push({typ:'mc', frage:stellung + bildHinweis, optionen:a.optionen, loesung:pruefMcLsg(a.korrekt)});
     } else if(a.lueckentext){
-      var satz = String(a.lueckentext).match(/[^.!?]+(?:[.!?]+|$)/g) || [];   // ohne Lookbehind (ältere iPads)
-      satz.forEach(function(s){
-        var m = s.match(/\{\{[^}]+\}\}/g) || [];
-        m.forEach(function(luecke, li){
-          var nr = 0, text = s.replace(/\{\{([^}]+)\}\}/g, function(x, w){ return nr++ === li ? '______' : '…'; });
-          fr.push({typ:'text', frage:mit(text.trim()), loesung:pruefVarianten(luecke.slice(2, -2)), locker:true});
-        });
-      });
+      fr.push(pruefKastenAusLuecken(String(a.lueckentext), stellung + bildHinweis));
     } else if(a.tabelle && Array.isArray(a.tabelle.zeilen)){
-      var kopf = (a.tabelle.kopf || []).map(String), kl = kopf.map(function(x){ return x.toLowerCase().trim(); });
-      var istL = function(c){ return c && typeof c === 'object' && c.loesung != null; };
-      var zeilen = a.tabelle.zeilen;
-      var rf = kl.indexOf('richtig'), ff = kl.indexOf('falsch');
-      var kreuzSp = [];
-      kopf.forEach(function(x, j){ if(j && zeilen.some(function(z){ return istL(z[j]) && /^x$/i.test(String(z[j].loesung).trim()); })) kreuzSp.push(j); });
-      if(rf > 0 && ff > 0){
-        zeilen.forEach(function(z){ fr.push({typ:'tf', frage:String(z[0]) + bildHinweis, loesung:istL(z[rf])}); });
-      } else if(kreuzSp.length >= 2){
-        zeilen.forEach(function(z){
-          var j = kreuzSp.filter(function(j){ return istL(z[j]); })[0];
-          fr.push({typ:'mc', frage:mit(String(z[0])), optionen:kreuzSp.map(function(j){ return kopf[j]; }), loesung:Math.max(0, kreuzSp.indexOf(j))});
-        });
-      } else {
-        // Jede Lösungszelle wird eine eigene Frage (Zeile für Zeile, Spalte für Spalte) – früher nur die erste
-        // Lösungsspalte, dann fehlten z. B. «Was tut sie?» neben dem Fachwort (07.12.2026, Politikprüfung).
-        // Kurze Lösungen einer Spalte (3–8 verschiedene) werden zu Auswahl-Antworten.
-        var lsgSp = [];
-        kopf.forEach(function(x, j){ if(zeilen.some(function(z){ return istL(z[j]); })) lsgSp.push(j); });
-        zeilen.forEach(function(z){ z.forEach(function(c, j){ if(istL(c) && lsgSp.indexOf(j) < 0) lsgSp.push(j); }); });
-        lsgSp.sort(function(a, b){ return a - b; });
-        var spInfo = {};
-        lsgSp.forEach(function(sp){
-          var lsg = zeilen.map(function(z){ return istL(z[sp]) ? String(z[sp].loesung) : ''; });
-          var eindeutig = lsg.filter(function(x, i){ return x && lsg.indexOf(x) === i; });
-          spInfo[sp] = {lsg:lsg, eindeutig:eindeutig, auswahl:eindeutig.length >= 3 && eindeutig.length <= 8 && eindeutig.every(pruefKurzeAntwort)};
-        });
-        zeilen.forEach(function(z, zi){
-          var label = z.filter(function(c){ return !istL(c) && String(c).trim(); }).join(' · ');
-          lsgSp.forEach(function(sp){
-            var si = spInfo[sp], l = si.lsg[zi];
-            if(!l) return;
-            var frage = mit((label || '') + (kopf[sp] ? ' → ' + kopf[sp].replace(/\?\s*$/, '') + '?' : '')) + bildHinweis;
-            if(si.auswahl) fr.push({typ:'mc', frage:frage, optionen:si.eindeutig.slice(), loesung:si.eindeutig.indexOf(l)});
-            else if(pruefKurzeAntwort(l)) fr.push({typ:'text', frage:frage, loesung:pruefVarianten(l), locker:true});
-            else fr.push({typ:'offen', frage:frage, loesung:l});
-          });
-        });
-      }
+      var kst = pruefKastenAusTabelle(a.tabelle, stellung + bildHinweis);
+      if(kst) fr.push(kst);
     }
     if(!fr.length && Array.isArray(a.teilaufgaben) && a.teilaufgaben.length){
       a.teilaufgaben.forEach(function(t){
@@ -46701,6 +46822,7 @@ function rswFrageHtml(q, v){
     return h;
   }
   var ant = rswAnsListe(v, rswGapZahl(q));
+  if(q.raster) return h + pruefKastenHtml(q, ant);
   h += '<div class="rsw-text">' + (q.teile || []).map(function(x){
     if(typeof x === 'string') return x === '\n' ? '<br>' : esc(x).replace(/\(([a-zäöüA-ZÄÖÜ])\/([a-zäöüA-ZÄÖÜ])\)/g, '<span class="rsw-hint">($1/$2)</span>');
     if(x.o) return '<span class="rsw-ch">' + x.o.map(function(o){
@@ -46709,6 +46831,27 @@ function rswFrageHtml(q, v){
     return '<input type="text" class="rsw-in rsw-gap" data-g="' + x.g + '" style="width:' + (+x.w || 4) + 'ch" value="' + esc(ant[x.g] || '') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-gramm="false" aria-label="Lücke">';
   }).join('') + '</div>';
   return h;
+}
+// 🧱 Kasten als Tabelle wie auf Papier: Kreuzfelder antippen, Kurzantworten/Sätze direkt in die Zelle schreiben.
+function pruefKastenHtml(q, ant){
+  var gp = {}, r = q.raster || {}, kreuz = {};
+  (q.teile || []).forEach(function(x){ if(x && typeof x === 'object') gp[x.g] = x; });
+  (r.zeilen || []).forEach(function(row){ (row.z || []).forEach(function(c, j){ if(c && typeof c === 'object' && c.x != null) kreuz[j] = 1; }); });
+  var attr = ' autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-gramm="false"';
+  var h = '<div class="pr-kasten-wrap"><table class="pr-kasten"><thead><tr>' + (r.kopf || []).map(function(k, j){
+    return '<th' + (kreuz[j] ? ' class="pr-k-x"' : '') + '>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  (r.zeilen || []).forEach(function(row){
+    h += '<tr>' + (row.z || []).map(function(c){
+      if(c == null || typeof c !== 'object') return '<td>' + esc(String(c == null ? '' : c)) + '</td>';
+      var x = gp[c.g] || {}, a = ant[c.g], lab = esc(x.l || 'Feld');
+      if(c.x != null){ var an = a === c.x; return '<td class="pr-k-x"><button type="button" class="pr-kreuz' + (an ? ' sel' : '') + '" data-rsw-g="' + c.g + '" data-rsw-o="' + esc(c.x) + '" aria-pressed="' + an + '" aria-label="' + lab + ': ' + esc(c.x) + '">' + (an ? '✕' : '') + '</button></td>'; }
+      if(x.o) return '<td><select class="modal-input rsw-in" data-g="' + c.g + '" aria-label="' + lab + '"><option value="">– wählen –</option>' +
+        x.o.map(function(o){ return '<option value="' + esc(o) + '"' + (a === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td>';
+      if(x.offen) return '<td><textarea class="modal-input rsw-in pr-k-offen" rows="2" data-g="' + c.g + '" aria-label="' + lab + '"' + attr + '>' + esc(a || '') + '</textarea></td>';
+      return '<td><input type="text" class="modal-input rsw-in" data-g="' + c.g + '" value="' + esc(a || '') + '" aria-label="' + lab + '"' + attr + '></td>';
+    }).join('') + '</tr>';
+  });
+  return h + '</tbody></table></div>';
 }
 function rswNachZeichnen(q){
   if(q.audio) rswPlayerZeichnen(q);
@@ -46720,8 +46863,8 @@ function rswEingabe(e, b, q){
   var t = e.target;
   if(!t.classList || !t.classList.contains('rsw-in') || e.type !== 'input') return false;
   var arr = rswAnsListe(b.ans[q.id], rswGapZahl(q));
-  arr[+t.getAttribute('data-g')] = t.value.trim() ? t.value.slice(0, 300) : null;
-  pruefBankSetze(arr);
+  arr[+t.getAttribute('data-g')] = t.value.trim() ? t.value.slice(0, t.tagName === 'TEXTAREA' ? 1500 : 300) : null;
+  pruefBankSetze(arr, q);
   rswZaehlerNachfuehren(b, q);
   return true;
 }
@@ -46735,19 +46878,18 @@ function rswKlick(t, b, q){
   if(t.hasAttribute('data-rsw-o')){
     var g = +t.getAttribute('data-rsw-g'), arr = rswAnsListe(b.ans[q.id], rswGapZahl(q));
     arr[g] = t.getAttribute('data-rsw-o');
-    pruefBankSetze(arr);
-    Array.prototype.forEach.call(t.parentNode.querySelectorAll('button'), function(o){ o.classList.toggle('sel', o === t); });
+    pruefBankSetze(arr, q);
+    var bl = t.closest('[data-qid]') || t.parentNode;
+    Array.prototype.forEach.call(bl.querySelectorAll('[data-rsw-g="' + g + '"]'), function(o){
+      o.classList.toggle('sel', o === t);
+      if(o.classList.contains('pr-kreuz')){ o.textContent = o === t ? '✕' : ''; o.setAttribute('aria-pressed', String(o === t)); }
+    });
     rswZaehlerNachfuehren(b, q);
     return true;
   }
   return false;
 }
-function rswZaehlerNachfuehren(b, q){
-  var kopf = document.querySelector('.pr-q-kopf span:last-child');
-  if(kopf) kopf.textContent = 'Frage ' + (b.i + 1) + ' von ' + b.fragen.length + ' · ' + pruefBankBeantwortet(b) + ' beantwortet';
-  var dot = document.querySelector('.pr-q-dots [data-go="' + b.i + '"]');
-  if(dot) dot.classList.toggle('done', pruefBankHat(b.ans[q.id]));
-}
+function rswZaehlerNachfuehren(b, q){ pruefBankKopfNachfuehren(b); }
 function rswTaste(e){
   var t = e.target;
   if(e.key !== 'Enter' || !t.classList || !t.classList.contains('rsw-in') || e.shiftKey) return;
@@ -46939,6 +47081,18 @@ function rswDruckAufgabe(q, L, a){
     return a;
   }
   a.titel = q.kat; a.stellung = q.frage;
+  if(q.raster){   // 🧱 Kasten: dieselbe Tabelle wie in der Prüfungsdatei
+    var r = q.raster, kp = (r.kopf || []).slice();
+    a.tabelle = {kopf:kp, spalten:r.sp && r.sp.length === kp.length ? r.sp.slice() : kp.map(function(){ return 2; }), zeilenhoehe:460,
+      zeilen:(r.zeilen || []).map(function(row){ return (row.z || []).map(function(c){
+        if(c == null || typeof c !== 'object') return String(c == null ? '' : c);
+        var e = String((L.gaps || [])[c.g] || '');
+        if(c.x != null) return e === c.x ? {loesung:'X'} : '';
+        return {loesung:e.split(' / ')[0]};
+      }); })};
+    a.antwortzeilen = 0;
+    return a;
+  }
   var zeilen = [[]], loes = [[]];
   (q.teile || []).forEach(function(x){
     if(x === '\n'){ zeilen.push([]); loes.push([]); return; }
