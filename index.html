@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=b5aacee33c">
+<link rel="stylesheet" href="app/stil.css?v=7a37044dff">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=92f79ea94b" defer></script>
-<script src="app/neuigkeiten.js?v=e8d71b3e98" defer></script>
+<script src="app/neuigkeiten.js?v=c4826b4fec" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -560,9 +560,38 @@ function istLehrerHtml(r){ return !!(r && r.nurLehrer); }
 // 🙈 Ausgeblendet (Feld ausgeblendet:true): z. B. ein Lösungsdossier, das die Klasse erst
 // sehen soll, wenn das Thema durch ist. Lehrpersonen sehen es gestrichelt, Schüler:innen gar nicht.
 function istAusgeblendet(r){ return !!(r && r.ausgeblendet); }
+// 🙈 Ausgeblendete Ordner (folders/{id}.ausgeblendet:true): Für Schüler:innen verschwindet der Ordner
+// samt Unterordnern und allem darin (Fachansicht, Suche, Start, Gruppen-Fächer, Direktlinks). Reine
+// Ausblendung in der App – geschützt bleibt Lehrermaterial über 🔒 nurLehrer. ordnerAus.ids = alle
+// Ordner, die selbst oder über einen Elternordner ausgeblendet sind (aus jeder geladenen Ordnerliste).
+var ordnerAus = { ids: new Set(), klassen: {} };
+function ordnerAusMerken(liste){
+  var arr = Array.isArray(liste) ? liste : Object.keys(liste || {}).map(function(k){ return liste[k]; });
+  var byId = {};
+  arr.forEach(function(f){ if(f && f.id) byId[f.id] = f; });
+  arr.forEach(function(f){
+    if(!f || !f.id || f.virtual) return;
+    var cur = f, guard = 0, aus = false;
+    while(cur && guard++ < 50){ if(cur.ausgeblendet){ aus = true; break; } cur = cur.parentId ? byId[cur.parentId] : null; }
+    if(aus) ordnerAus.ids.add(f.id); else ordnerAus.ids.delete(f.id);
+  });
+}
+function ordnerIstAus(id){ return !!id && ordnerAus.ids.has(id); }
+// Einmal pro Klasse alle Ordner holen (nur Schüler:innen), damit auch Start, Kalender-Links usw. Bescheid wissen.
+function ordnerAusLaden(){
+  if(!state.user || !state.klasse || (state.profile && state.profile.role === 'teacher')) return Promise.resolve();
+  var k = state.klasse;
+  if(!ordnerAus.klassen[k]){
+    ordnerAus.klassen[k] = getDocs(kcol('folders')).then(function(snap){
+      var l = []; snap.forEach(function(d){ l.push(Object.assign({id:d.id}, d.data())); }); ordnerAusMerken(l);
+    }).catch(function(err){ console.error(err); delete ordnerAus.klassen[k]; });
+  }
+  return ordnerAus.klassen[k];
+}
 function fuerRolleSichtbar(r){
   var lehrer = !!(state.profile && state.profile.role === 'teacher');
   if((istLehrerHtml(r) || istAusgeblendet(r)) && !lehrer) return false;
+  if(!lehrer && r && ordnerIstAus(r.folderId)) return false;
   // 🎯 Differenzierung: r.nurFuer = [uid, …] → nur diese Schüler:innen sehen die Übung.
   if(r && Array.isArray(r.nurFuer) && !lehrer && !(state.user && r.nurFuer.indexOf(state.user.uid) >= 0)) return false;
   return true;
@@ -2650,6 +2679,7 @@ function fremdeUebungen(klasse, subjectId){
   }).then(function(res){
     var folders = {}, resources = [];
     res[0].forEach(function(d){ folders[d.id] = Object.assign({id:d.id}, d.data()); });
+    ordnerAusMerken(folders);
     res[1].forEach(function(d){ var r = Object.assign({id:d.id}, d.data()); if(fuerRolleSichtbar(r) && !r.imHub) resources.push(r); });
     return {folders:folders, resources:resources};
   });
@@ -2798,6 +2828,7 @@ function renderGruppenFach(){
     if(state.route.name !== 'gruppenfach' || state.route.gruppeId !== g.id) return;
     var folders = {}, resources = [];
     res[0].forEach(function(d){ folders[d.id] = Object.assign({id:d.id}, d.data()); });
+    ordnerAusMerken(folders);
     res[1].forEach(function(d){ var r = Object.assign({id:d.id}, d.data()); if(fuerRolleSichtbar(r)) resources.push(r); });
     if(!resources.length){ listEl.innerHTML = '<div class="empty-state">Hier gibt es noch keine Übungen.</div>'; return; }
     function pfad(fid){
@@ -2956,6 +2987,7 @@ function wireCalendarResourceLinks(container){
       }
       try{
         var snap = await getDoc(quelle ? kdocFor(quelle, 'resources', rid) : kdoc('resources', rid));
+        if(!quelle) await ordnerAusLaden();
         if(!snap.exists() || !fuerRolleSichtbar(snap.data())){ toast('Diese Übung wurde entfernt.'); return; }
         goResource(Object.assign({id:rid}, snap.data()));
       }catch(err){ console.error(err); toast('Übung konnte nicht geöffnet werden.'); }
@@ -8254,6 +8286,7 @@ function watchSubjectsOverview(subjectIds){
     overview.snap = snap;
     paintSubjectsOverview();
   }, function(err){ console.error(err); stopOverviewListener(); });
+  ordnerAusLaden().then(function(){ if(overview.key === key && overview.snap) paintSubjectsOverview(); });
 }
 function stopOverviewListener(){
   if(overview.unsub){ try{ overview.unsub(); }catch(e){} }
@@ -8376,7 +8409,8 @@ function folderChain(folderId){
 }
 
 function foldersIn(parentId){
-  var list = state.folders.filter(function(f){ return (f.parentId || null) === (parentId || null); });
+  var schueler = !(state.profile && state.profile.role === 'teacher');
+  var list = state.folders.filter(function(f){ return (f.parentId || null) === (parentId || null) && !(schueler && ordnerIstAus(f.id)); });
   sortByOrder(list, 'name');
   return list;
 }
@@ -8402,6 +8436,7 @@ function subtreeIds(folderId){
 
 function subtreeCounts(folderId){
   var ids = subtreeIds(folderId);
+  if(!(state.profile && state.profile.role === 'teacher')) ids = ids.filter(function(id){ return id === folderId || !ordnerIstAus(id); });   // 🙈 nicht mitzählen
   var res = state.resources.filter(function(r){ return !r.kzm && ids.indexOf(r.folderId || null) >= 0; });
   return { folders: ids.length - 1, resources: res.length, hasCurrent: res.some(function(r){ return !!r.current; }) };
 }
@@ -9912,6 +9947,7 @@ function openSearchModal(){
     res[1].docs.forEach(function(d){ foldersById[d.id] = Object.assign({id:d.id}, d.data()); });
     var lmvzV = res[2] ? lmvzBuild(res[2], isTeacher) : {folders:[], resources:[]};
     lmvzV.folders.forEach(function(f){ foldersById[f.id] = f; });
+    ordnerAusMerken(foldersById);
     function breadcrumb(r){
       var parts = [], f = r.folderId ? foldersById[r.folderId] : null, guard = 0;
       while(f && guard++ < MAX_FOLDER_DEPTH + 2){ parts.unshift(f.name); f = f.parentId ? foldersById[f.parentId] : null; }
@@ -12612,6 +12648,8 @@ function renderSubject(subjectId, folderId){
   state.folderUnsub = onSnapshot(qf, function(snap){
     state.folders = [];
     snap.forEach(function(d){ state.folders.push(Object.assign({id:d.id}, d.data())); });
+    ordnerAusMerken(state.folders);
+    if(!isTeacher) state.resources = state.resources.filter(fuerRolleSichtbar);   // Übungen in 🙈-Ordnern
     lmvzMerge();
     loaded.fold = true;
     maybeRender();
@@ -13231,6 +13269,7 @@ function renderFolderContents(){
 
   // Ordner könnte inzwischen (z.B. auf einem anderen Gerät) gelöscht worden sein
   if(here && !folderById(here)){ state.route.folderId = null; here = null; }
+  if(here && !isTeacher && ordnerIstAus(here)){ state.route.folderId = null; here = null; }   // 🙈 ausgeblendeter Ordner
 
   var chain = folderChain(here);
   var crumbHtml = '<button type="button" data-crumb="__root__">'+esc(s.name)+'</button>';
@@ -13365,6 +13404,13 @@ function renderFolderContents(){
       uiPrompt('Ordner umbenennen', null, f.name, 'Speichern', function(name){ renameFolder(f, name); });
     });
     document.getElementById('fmove-'+f.id).addEventListener('click', function(){ askMoveFolder(f); });
+    document.getElementById('fhide-'+f.id).addEventListener('click', function(){
+      var btn = this; btn.disabled = true;
+      // false statt Feld löschen: so zieht auch die nächtliche Spiegelung die Änderung nach.
+      updateDoc(kdoc('folders', f.id), {ausgeblendet: !f.ausgeblendet})
+        .then(function(){ toast(!f.ausgeblendet ? '🙈 Ordner «'+f.name+'» ist für die Klasse ausgeblendet – mit allem, was darin liegt.' : '👁 Ordner «'+f.name+'» ist wieder für die Klasse sichtbar.'); })
+        .catch(function(err){ console.error(err); btn.disabled = false; toast('Hat nicht geklappt.'); });
+    });
     // «(verdeckt)»-Ordner gibt es nicht: der Inhalt wird gleich neben die Aufgaben gestellt.
     if(/\(verdeckt\)\s*$/i.test(f.name)) ordnerNebenAufgaben(f);
     document.getElementById('fdl-'+f.id).addEventListener('click', function(){ ordnerHerunterladen(f.id, f.name); });
@@ -13528,7 +13574,9 @@ function folderCardHtml(f, index, total, isTeacher){
     parts.push(c.resources+' Übung'+(c.resources===1?'':'en'));
   }
 
-  var html = '<div class="folder-card'+(c.hasCurrent?' has-current':'')+'" id="fcard-'+f.id+'">';
+  var aus = isTeacher && ordnerIstAus(f.id);
+  if(aus) parts.unshift(f.ausgeblendet ? 'Für Schüler:innen ausgeblendet' : 'Ausgeblendet über einen Ordner darüber');
+  var html = '<div class="folder-card'+(c.hasCurrent?' has-current':'')+(aus?' ordner-aus':'')+'" id="fcard-'+f.id+'">';
   if(isTeacher){
     html += '<div class="move-btns">';
     html += '<button class="move-btn" id="fup-'+f.id+'" type="button" title="Nach oben"'+(index===0?' disabled':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>';
@@ -13537,13 +13585,14 @@ function folderCardHtml(f, index, total, isTeacher){
   }
   html += '<button class="folder-open" id="fopen-'+f.id+'" type="button">';
   html += '<span class="folder-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>';
-  html += '<span><span class="folder-name">'+esc(f.name)+(c.hasCurrent?' <span class="chip-current">Aktuelles Thema</span>':'')+'</span>';
+  html += '<span><span class="folder-name">'+esc(f.name)+(c.hasCurrent?' <span class="chip-current">Aktuelles Thema</span>':'')+(aus?' <span class="chip-lehrer">🙈 Ausgeblendet</span>':'')+'</span>';
   html += '<span class="folder-count">'+parts.join(' · ')+'</span></span>';
   html += '</button>';
   if(isTeacher){
     html += '<div class="folder-actions">';
     html += '<button class="btn btn-ghost btn-sm" id="frename-'+f.id+'" type="button">Umbenennen</button>';
     html += '<button class="btn btn-ghost btn-sm" id="fmove-'+f.id+'" type="button">Verschieben</button>';
+    html += '<button class="btn btn-ghost btn-sm" id="fhide-'+f.id+'" type="button" title="Ordner mit allen Unterordnern und Übungen für Schüler:innen ausblenden bzw. wieder zeigen">'+(f.ausgeblendet ? '👁 Einblenden' : '🙈 Ausblenden')+'</button>';
     html += '<button class="btn btn-ghost btn-sm" id="fdl-'+f.id+'" type="button" title="Alle Dateien dieses Ordners (mit Unterordnern) als ZIP herunterladen">⬇️ Herunterladen</button>';
     html += '<button class="btn btn-danger btn-sm" id="fdel-'+f.id+'" type="button">Löschen</button>';
     html += '</div>';

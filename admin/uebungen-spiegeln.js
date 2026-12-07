@@ -109,7 +109,7 @@ function ohneLokal(d) { const x = Object.assign({}, d); LOKAL.forEach(function (
       const q = d.data(), z = hatF[d.id];
       if (!z) return;   // seit 27.10.2026: nichts Neues anlegen (nur Empfehlungen), nur Vorhandenes nachführen
       const upd = {}, qf = {};
-      ['name', 'parentId', 'order', 'subject'].forEach(function (f) { qf[f] = q[f] === undefined ? null : q[f]; });
+      ['name', 'parentId', 'order', 'subject', 'ausgeblendet'].forEach(function (f) { qf[f] = q[f] === undefined ? null : q[f]; });
       stand.fol[d.id] = felderAbgleichen(qf, z, stand.fol[d.id] || null, upd);
       if (Object.keys(upd).length) { n.ordner++; if (w) w.update(kref.collection('folders').doc(d.id), upd); }
       Object.keys(qf).forEach(function (f) { if (!gleich(qf[f], z[f]) && !(f in upd)) lokal++; });

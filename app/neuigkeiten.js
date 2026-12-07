@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-07-ordner-ausblenden', datum:'2026-12-07', fuer:'lehrer', text:'🙈 Ordner ausblenden: Auf jeder Ordner-Karte gibt es «🙈 Ausblenden». Schüler:innen sehen den Ordner dann nicht mehr – mit allen Unterordnern und Übungen darin (Fachansicht, Suche, Startseite, Links). Du siehst ihn gestrichelt mit «🙈 Ausgeblendet». Gut für alte Folien, Lösungen oder Material, das erst später kommt. «👁 Einblenden» macht ihn wieder sichtbar.'},
   {id:'2026-12-04-rechtschreibung-halbe-punkte', datum:'2026-12-04', fuer:'alle', text:'✏️ Rechtschreib-Prüfungen: Bei einem geschriebenen Satz gibt es pro Fehler nur noch einen halben Punkt Abzug. Im Resultat steht kurz, was falsch war und wie es richtig heisst.'},
   {id:'2026-12-04-pruefung-feedback', datum:'2026-12-04', fuer:'alle', text:'📝 Bei Prüfungen siehst du im Resultat jetzt auch eine Rückmeldung: was du gut machst, deine nächsten Schritte und unter offenen Antworten einen Satz dazu.'},
   {id:'2026-12-03-tools-datei-weg', datum:'2026-12-03', fuer:'lehrer', text:'🧰 Tools: Wurde eine Datei nach dem Auswählen verschoben oder gelöscht, oder fehlt bei der Tonaufnahme ein Mikrofon, sagt dir die Library jetzt genau das statt einer unklaren Fehlermeldung.'},
