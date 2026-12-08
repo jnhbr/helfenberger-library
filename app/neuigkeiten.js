@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-08-start-jahreszeiten', datum:'2026-12-08', fuer:'alle', text:'🍊 Die Startseite liegt jetzt auf einem Holztisch, der sich mit der Jahreszeit ändert – im Winter mit Mandarinen und Zimtstern.'},
   {id:'2026-12-08-fach-flaechen', datum:'2026-12-08', fuer:'alle', text:'🪵 Geschichte, Biologie/Chemie/Physik, Geografie, Mathe und Deutsch haben jetzt ihren eigenen Arbeitstisch als Hintergrund – vom Archivtisch bis zum Laborplatz.'},
   {id:'2026-12-08-leere-zustaende-bilder', datum:'2026-12-08', fuer:'alle', text:'🖼️ Wo (noch) nichts steht, zeigt die Library jetzt ein kleines Bild statt nur einem grauen Satz – und wenn alles erledigt ist, jubelt Duke. 🦆'},
   {id:'2026-12-08-pruefung-im-uebungsordner', datum:'2026-12-08', fuer:'lehrer', text:'📁 Prüfungen im 🏫 Klassenzimmer: Eine Prüfung, die du nie mit «📁 Ablegen» versorgt hast, steht jetzt automatisch im Ordner ihrer Übung (z. B. ein Diktat bei «Diktate») statt lose im Fach. Mit «📁 Ablegen» bestimmst du den Ordner weiterhin selbst.'},
