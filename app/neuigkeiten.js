@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-08-seiten-flaechen', datum:'2026-12-08', fuer:'alle', text:'📌 Auch Kalender, Stundenplan, Lernstand und Tools haben jetzt eigene Hintergründe. In einer Übung bleibt der Tisch deines Fachs liegen, und in den Ferien sieht die Startseite nach Ferien aus. 🕶️'},
   {id:'2026-12-08-alle-fach-flaechen', datum:'2026-12-08', fuer:'alle', text:'🎨 Jetzt hat jedes Fach seinen eigenen Hintergrund – vom Rasen im Fussball über die Bühne in der Band bis zum Zeichenbrett im GTZ.'},
   {id:'2026-12-08-start-jahreszeiten', datum:'2026-12-08', fuer:'alle', text:'🍊 Die Startseite liegt jetzt auf einem Holztisch, der sich mit der Jahreszeit ändert – im Winter mit Mandarinen und Zimtstern.'},
   {id:'2026-12-08-fach-flaechen', datum:'2026-12-08', fuer:'alle', text:'🪵 Geschichte, Biologie/Chemie/Physik, Geografie, Mathe und Deutsch haben jetzt ihren eigenen Arbeitstisch als Hintergrund – vom Archivtisch bis zum Laborplatz.'},
