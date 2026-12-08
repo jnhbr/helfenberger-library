@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-08-pruefung-im-uebungsordner', datum:'2026-12-08', fuer:'lehrer', text:'📁 Prüfungen im 🏫 Klassenzimmer: Eine Prüfung, die du nie mit «📁 Ablegen» versorgt hast, steht jetzt automatisch im Ordner ihrer Übung (z. B. ein Diktat bei «Diktate») statt lose im Fach. Mit «📁 Ablegen» bestimmst du den Ordner weiterhin selbst.'},
   {id:'2026-12-07-pruefung-papierblatt', datum:'2026-12-07', fuer:'alle', text:'📝 Online-Prüfungen sehen jetzt aus wie ein Prüfungsblatt auf dem Pult: weisses Blatt, Kopf mit Name und Punkten, Aufgaben wie auf Papier.'},
   {id:'2026-12-07-pruefung-kasten-seiten', datum:'2026-12-07', fuer:'lehrer', text:'🧱 Importierte Prüfungen sehen jetzt aus wie auf Papier: Tabellen sind ein Kasten (Kreuzfelder antippen, Wörter und Sätze direkt in die Zelle schreiben), Lückentexte ein Text mit Lücken, und jede Aufgabe steht auf einer eigenen Seite (Aufgabe 1 … n statt Frage 1 … 46). Reihenfolge-Aufgaben gehen auch aus der Prüfungsdatei. Gilt für neu importierte Prüfungen.'},
   {id:'2026-12-07-import-tabellen-spalten', datum:'2026-12-07', fuer:'lehrer', text:'📥 Prüfung importieren: Tabellen mit mehreren Lösungsspalten (z. B. «Fachwort» und «Was tut sie?») werden jetzt vollständig übernommen – jede Lösungszelle wird eine eigene Frage, die Punkte verteilen sich auf alle. Bisher kam nur die erste Spalte mit.'},

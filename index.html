@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=e4bb972dab" defer></script>
+<script src="app/neuigkeiten.js?v=37c8ed90a6" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -37764,16 +37764,32 @@ function pruefBeschreibung(p, lang){
   teile.push('Massstab: ' + pruefSkalaText(p));
   return fuer + teile.filter(Boolean).join(' · ');
 }
+// Ordner der Übung(en), aus der eine Prüfung gezogen wurde – für Prüfungen ohne «📁 Ablegen».
+// Nur ein Klassenzimmer-Ordner desselben Fachs zählt (kzmOrdnerOk), sonst bleibt sie im Fach.
+function pruefUebungsOrdner(p, fach){
+  if(!p || !fach || !Array.isArray(state.resources)) return null;
+  var ids = [];
+  if(p.resourceId) ids.push(p.resourceId);
+  var q = p.rsw && p.rsw.quellen;
+  if(q) Object.keys(q).sort(function(a, b){ return a - b; }).forEach(function(nr){ if(q[nr] && q[nr].rid) ids.push(q[nr].rid); });
+  for(var i = 0; i < ids.length; i++){
+    var r = state.resources.find(function(x){ return x.id === ids[i]; });
+    var o = r && r.folderId ? kzmOrdnerOk(fach, r.folderId) : null;
+    if(o) return o;
+  }
+  return null;
+}
 function pruefListeZeichnen(){
   var el = document.getElementById('prListe');
   if(!el) return;
   if(!pruef.unsub){ el.innerHTML = '<div class="empty-state">Wird geladen …</div>'; return; }
   if(!pruef.list.length){ el.innerHTML = '<div class="empty-state">Noch keine Prüfung. Leg mit «➕ Neue Prüfung» eine an.</div>'; return; }
   if(!kzm.folders){ kzmLoad().then(function(){ if(kzm.folders) pruefListeZeichnen(); }); }
-  // nach Fach › Ordner wie das übrige Material (der Ordner bestimmt den Ort, sonst das Notenfach)
+  // nach Fach › Ordner wie das übrige Material (der Ordner bestimmt den Ort, sonst der Ordner
+  // der Übung, aus der die Prüfung stammt, sonst das Notenfach)
   el.innerHTML = kzmGruppiert('pruefung', pruef.list.map(function(p){
-    var f = kzmFolder(p.folderId);
-    return {fach:f ? f.subject : pruefFach(p), ordner:f ? f.id : null,
+    var f = kzmFolder(p.folderId), fach = f ? f.subject : pruefFach(p);
+    return {fach:fach, ordner:f ? f.id : pruefUebungsOrdner(p, fach),
       html:'<button class="pr-karte" data-id="'+esc(p.id)+'" type="button"><div><b>'+esc(p.titel)+'</b> '+pruefStatusBadge(p)+'</div>'+
       '<small>'+esc(pruefBeschreibung(p, false))+'</small></button>'};
   }));
