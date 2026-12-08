@@ -3493,6 +3493,24 @@ function earlybirdEintragenZeigen(body, alle, schueler){
   });
 }
 
+// Auftrag/Anwesend speichern. Wurde der Eintrag inzwischen ausgetragen (andere
+// Lehrperson, anderer Tab, veraltete Liste), lehnen die Regeln das updateDoc als
+// unvollständiges Dokument ab (permission-denied). Dann nicht als Fehler melden,
+// sondern sagen, dass er weg ist, und die Liste neu laden.
+function earlybirdFeldSetzen(x, felder){
+  var ref = doc(db, 'earlybird', x.id);
+  return getDoc(ref).then(function(snap){
+    if(!snap.exists()){ var e = new Error('weg'); e.ebWeg = true; throw e; }
+    return updateDoc(ref, felder);
+  }).catch(function(err){
+    if(err && err.ebWeg){
+      toast((x.name || 'Der Eintrag')+' ist inzwischen ausgetragen.');
+      earlybirdBody();
+    }
+    throw err;
+  });
+}
+
 // Auftrag-Felder (Eintragen + Ganze Schule): speichern beim Verlassen des Felds.
 function earlybirdAuftragVerdrahten(host, byId){
   host.querySelectorAll('.eb-auftrag').forEach(function(inp){
@@ -3502,10 +3520,11 @@ function earlybirdAuftragVerdrahten(host, byId){
       if(!x) return;
       var neu = inp.value.trim().slice(0, 300);
       if(neu === (x.auftrag || '')) return;
-      updateDoc(doc(db, 'earlybird', x.id), {auftrag:neu}).then(function(){
+      earlybirdFeldSetzen(x, {auftrag:neu}).then(function(){
         x.auftrag = neu;
         toast('📝 Auftrag für '+(x.name || '?')+' gespeichert.');
       }).catch(function(err){
+        if(err && err.ebWeg) return;
         console.error(err);
         inp.value = x.auftrag || '';
         toast('Auftrag konnte nicht gespeichert werden.');
@@ -3545,7 +3564,7 @@ function earlybirdSchuleZeigen(body, alle){
     cb.addEventListener('change', function(){
       var x = byId[cb.getAttribute('data-id')];
       cb.disabled = true;
-      updateDoc(doc(db, 'earlybird', x.id), {anwesend:cb.checked}).then(function(){
+      earlybirdFeldSetzen(x, {anwesend:cb.checked}).then(function(){
         x.anwesend = cb.checked;
         cb.disabled = false;
         cb.closest('tr').classList.toggle('eb-da', cb.checked);
@@ -3553,6 +3572,7 @@ function earlybirdSchuleZeigen(body, alle){
         var z = body.querySelector('.eb-zahl');
         if(z) z.textContent = alle.length+' Schüler:in'+(alle.length === 1 ? '' : 'nen')+' · '+n+' anwesend';
       }).catch(function(err){
+        if(err && err.ebWeg) return;
         console.error(err);
         cb.checked = !cb.checked; cb.disabled = false;
         toast('Konnte nicht gespeichert werden.');
