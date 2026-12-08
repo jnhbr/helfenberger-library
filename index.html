@@ -49967,15 +49967,21 @@ window.addEventListener('resize', function(){
 var FACH_FLAECHE = {geschichte:'geschichte', biologie:'nt', chemie:'nt', physik:'nt', geografie:'geografie', mathe:'mathe', deutsch:'deutsch',
   lehrerbereich:'lehrerbereich', englisch:'englisch', franzoesisch:'franzoesisch', informatik:'informatik', isf:'isf', musik:'musik', sport:'sport', werken:'werken', 'textiles-werken':'textiles-werken', wah:'wah', berufswahl:'berufswahl', sva:'sva', gtz:'gtz', fotokurs:'fotokurs', psychologie:'psychologie', 'freies-schreiben':'freies-schreiben', spanisch:'spanisch', algebra:'algebra', band:'band', fussball:'fussball', volleyball:'volleyball', makerspace:'makerspace', 'schach-jassen':'schach-jassen', 'raetsel-logik':'raetsel-logik'};
 var SEITEN_FLAECHE = {kalender:1, klassenzimmer:1, lernstand:1, stundenplan:1, tools:1, earlybird:1};
+var UNTERSEITEN_FLAECHE = {raeume:'seite-stundenplan', sitzplan:'seite-klassenzimmer', quiz:'seite-klassenzimmer', million:'seite-klassenzimmer', kzmaterial:'seite-klassenzimmer',
+  energizer:'seite-klassenzimmer', vergessen:'seite-klassenzimmer', aemtliplan:'seite-klassenzimmer', figuren:'seite-klassenzimmer', pruefungen:'seite-klassenzimmer', pruefung:'seite-klassenzimmer',
+  diktatauswertung:'deutsch', lesereise:'deutsch', werkstatt:'mathe', bestellungen:'lehrerbereich'};
 function fachFlaecheSetzen(){
   var r = state.route || {};
   var f = (r.name === 'subject' && FACH_FLAECHE[r.subject]) || '';
   // Startseite: heller Holztisch, rechts Dinge zur Jahreszeit (Dez–Feb Winter, Mär–Mai Frühling, Jun–Aug Sommer, Sep–Nov Herbst)
-  if(r.name === 'home') f = pfFerienAm(todayStr()) ? 'start-ferien' : 'start-' + ['winter','winter','fruehling','fruehling','fruehling','sommer','sommer','sommer','herbst','herbst','herbst','winter'][new Date().getMonth()];
+  if(r.name === 'home' || r.name === 'neu') f = pfFerienAm(todayStr()) ? 'start-ferien' : 'start-' + ['winter','winter','fruehling','fruehling','fruehling','sommer','sommer','sommer','herbst','herbst','herbst','winter'][new Date().getMonth()];
+  if(r.name === 'gruppenfach') f = FACH_FLAECHE[r.subject] || '';
   // Geöffnete Übung: die Fläche ihres Fachs bleibt dahinter liegen
   if(r.name === 'resource' && r.resource) f = FACH_FLAECHE[r.resource.subject] || '';
   // Hauptseiten mit eigener Fläche (assets/seite-bg/)
   if(SEITEN_FLAECHE[r.name]) f = 'seite-' + r.name;
+  // Unterseiten übernehmen die Fläche der Seite, von der man kommt
+  if(UNTERSEITEN_FLAECHE[r.name]) f = UNTERSEITEN_FLAECHE[r.name];
   var root = document.documentElement;
   if(!f){ if(root.hasAttribute('data-fach-bg')) root.removeAttribute('data-fach-bg'); return; }
   if(!document.getElementById('fachFlaeche')){
