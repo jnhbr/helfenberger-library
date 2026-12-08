@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=24ab00b31d">
+<link rel="stylesheet" href="app/stil.css?v=7d7722bfd9">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=37c8ed90a6" defer></script>
+<script src="app/neuigkeiten.js?v=7411a58ad4" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -6933,6 +6933,52 @@ function i18nFrame(fr, fach){
     }catch(e){}
   });
 }
+/* ---------- 🖼️ Bilder für leere Zustände (08.12.2026) ----------
+   Jede .empty-state/.todo-empty bekommt je nach Text ein Bild (data-leer → CSS ::before).
+   «Wird geladen …» bekommt kein Bild, nur ein ruhiges Pulsieren. Läuft als Microtask,
+   also vor der Übersetzung (i18n wartet 30 ms) – der deutsche Text entscheidet. */
+var LEER_ARTEN = [
+  ['laedt',    /wird geladen|wird ausgelesen|lädt|^\s*lade/i],
+  ['fehler',   /konnte nicht|nicht verfügbar|liessen sich nicht|fehlgeschlagen|keine verbindung|offline/i],
+  ['nichts',   /nicht gefunden|niemand gefunden|keine treffer|nichts gefunden|gefunden\.?\s*$/i],
+  ['waehlen',  /^\s*zuerst|suchbegriff eingeben|wähle? (zuerst|oben|links)/i],
+  ['erledigt', /alles erledigt|nichts offen/i],
+  ['warten',   /rückmeldung|abstimmung|noch niemand|noch nichts (eingereicht|abgegeben|eingegangen)/i],
+  ['noch',     /noch kein|noch nichts|^\s*keine |gibt es keine|nichts neues|steht nichts an/i]
+];
+function leerArt(text){
+  for(var i=0;i<LEER_ARTEN.length;i++) if(LEER_ARTEN[i][1].test(text)) return LEER_ARTEN[i][0];
+  return '';
+}
+function leerMarkieren(el){
+  var t = (el.textContent || '').trim();
+  if(el._leerText === t) return;
+  el._leerText = t;
+  var art = leerArt(t);
+  // in schmalen Stellen (Seitenleisten, kleine Popups) kein Bild, nur der Text
+  if(art && art !== 'laedt' && el.clientWidth && el.clientWidth < 220) art = '';
+  if(art) el.setAttribute('data-leer', art); else el.removeAttribute('data-leer');
+}
+function leerBilderStart(){
+  if(!window.MutationObserver || !document.body) return;
+  var SEL = '.empty-state,.todo-empty';
+  document.querySelectorAll(SEL).forEach(leerMarkieren);
+  new MutationObserver(function(muts){
+    for(var i=0;i<muts.length;i++){
+      var m = muts[i], t = m.target;
+      var el = t.nodeType === 1 ? t : t.parentElement;
+      var hoch = el && el.closest && el.closest(SEL);
+      if(hoch) leerMarkieren(hoch);
+      for(var j=0;j<m.addedNodes.length;j++){
+        var n = m.addedNodes[j];
+        if(n.nodeType !== 1) continue;
+        if(n.matches(SEL)) leerMarkieren(n);
+        if(n.firstElementChild) n.querySelectorAll(SEL).forEach(leerMarkieren);
+      }
+    }
+  }).observe(document.body, {childList:true, subtree:true, characterData:true});
+}
+leerBilderStart();
 // Nach jedem Render (und nach jedem Dialog) automatisch übersetzen.
 function i18nStart(){
   i18nRichtung();
