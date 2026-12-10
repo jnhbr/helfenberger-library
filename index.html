@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=15a4b53c5a">
+<link rel="stylesheet" href="app/stil.css?v=751ea448ef">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=a928b4b1a7" defer></script>
+<script src="app/neuigkeiten.js?v=7e5ab71f12" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1899,6 +1899,195 @@ function mitQuelleName(q){
     return g ? g.name : 'Gruppe';
   }
   return q;
+}
+/* 🧪 Bestand Bio-/Chemiezimmer, direkt in der Library (Laborblatt-Design). Daten: Collection inventar; fehlt sie noch, gilt material/daten.json (nur Ansicht) mit Knopf «einlesen». */
+var bd = { daten:null, edit:false, statisch:null, q:'', stand:'', nur:'', fehler:false };
+var BD_GHS_DATEI = {'01':'explos','02':'flamme','03':'rondflam','04':'bottle','05':'acid','06':'skull','07':'exclam','08':'silhouete','09':'pollu'}; // Wikimedia Commons, GHS-pictogram-*.svg (gemeinfrei)
+var BD_GHS_NAME = {'01':'Explosiv / pyrotechnisch','02':'Entzündlich','03':'Oxidierend','04':'Gas unter Druck','05':'Ätzend','06':'Giftig','07':'Reizend / gesundheitsschädlich','08':'Gesundheitsgefahr (krebserzeugend, Organe …)','09':'Umweltgefährlich'};
+function bdGhsSvg(c){
+  return '<img class="bd-ghs" src="assets/ghs/'+BD_GHS_DATEI[c]+'.svg" alt="'+esc(BD_GHS_NAME[c])+'" title="'+esc(BD_GHS_NAME[c])+'" loading="lazy">';
+}
+function bdCodes(g){
+  g = String(g || ''); var c = [];
+  function add(x, re){ if(re.test(g) && c.indexOf(x) < 0) c.push(x); }
+  add('01', /pyrotech/i); add('02', /entz[üu]ndlich|brandgef|wasserreaktiv|reagiert mit wasser|selbsterhitz|staubexpl/i);
+  add('03', /oxidierend/i); add('04', /druckgas|gas unter druck/i); add('05', /ätzend/i); add('06', /giftig(?!keit)/i);
+  add('07', /reizend|gesundheitssch|sensibilis/i); add('08', /krebs|reproduktionstox|aspiration/i); add('09', /umweltgef/i);
+  return c;
+}
+function bdSonst(g){ return /blaus|h2s|unbekannt|peroxid/i.test(g || ''); }
+function bdKey(z){ return z.id || ('n' + z.nr); }
+function bdByKey(k){ return (bd.daten || []).filter(function(z){ return bdKey(z) === k; })[0]; }
+function bdGhsHtml(z){
+  var c = bdCodes(z.gefahr), h = c.map(bdGhsSvg).join('');
+  if(bdSonst(z.gefahr)) h += '<span class="bd-warn" title="Besondere Vorsicht">⚠</span>';
+  return h ? '<span class="bd-ghsreihe">'+h+'</span>' : '';
+}
+function bdFilter(){
+  var q = invNorm(bd.q).split(' ').filter(Boolean);
+  return bd.daten.filter(function(z){
+    if(bd.stand && z.stand !== bd.stand) return false;
+    if(bd.nur === 'gef' && !z.gefahr) return false;
+    if(bd.nur === 'offen' && !z.status) return false;
+    if(!q.length) return true;
+    var h = invNorm([z.name, z.menge, z.bem, z.gefahr, z.fach, z.stand].join(' '));
+    return q.every(function(w){ return h.indexOf(w) >= 0; });
+  });
+}
+function bdZeile(z){
+  var k = esc(bdKey(z));
+  var anz = bd.edit ? '<span class="bd-anz"><button class="bd-pm" data-bd="minus" data-k="'+k+'" type="button" aria-label="Eine Einheit weniger">−</button><b>'+esc(z.anz)+'</b><button class="bd-pm" data-bd="plus" data-k="'+k+'" type="button" aria-label="Eine Einheit mehr">＋</button></span>' : '<b>'+esc(z.anz)+'</b>';
+  return '<tr'+(z.status ? ' class="bd-offen"' : '')+'>'
+    + '<td class="bd-c-name" data-l="Gegenstand"><b>'+esc(z.name)+'</b>'+(z.status ? ' <span class="bd-stempel">'+esc(z.status === 'Foto' ? 'unklar' : z.status)+'</span>' : '')+(z.bem ? '<div class="bst-bem">'+esc(z.bem)+'</div>' : '')+'</td>'
+    + '<td class="bd-c-anz" data-l="Anzahl">'+anz+(z.menge ? ' <span class="bd-menge">à '+esc(z.menge)+'</span>' : '')+'</td>'
+    + '<td class="bd-c-ort" data-l="Standort">'+esc(z.stand)+'<div class="bst-bem">'+esc(z.fach)+'</div></td>'
+    + '<td class="bd-c-gef" data-l="Gefahr">'+bdGhsHtml(z)+(z.gefahr ? '<div class="bst-bem">'+esc(z.gefahr)+'</div>' : '')+'</td>'
+    + (bd.edit ? '<td class="bd-c-akt bst-screen"><button class="btn btn-ghost btn-sm" data-bd="best" data-k="'+k+'" type="button" title="Auf die Bestellliste setzen">🛒</button><button class="btn btn-ghost btn-sm" data-bd="edit" data-k="'+k+'" type="button" title="Bearbeiten">✏️</button></td>' : '')
+    + '</tr>';
+}
+function bdTabelle(rows){
+  if(!rows.length) return '<div class="bd-leer">Nichts gefunden.</div>';
+  return '<table class="bst-tab bd-tab"><thead><tr><th>Gegenstand</th><th>Anzahl</th><th>Standort</th><th>Gefahr</th>'+(bd.edit ? '<th class="bst-screen"></th>' : '')+'</tr></thead><tbody>'
+    + rows.map(bdZeile).join('') + '</tbody></table>';
+}
+function bdStandOpt(){
+  var s = {}, ord = [];
+  bd.daten.forEach(function(z){ if(!s[z.stand]){ s[z.stand] = 0; ord.push(z.stand); } s[z.stand]++; });
+  return '<option value="">Alle Standorte</option>' + ord.map(function(k){ return '<option value="'+esc(k)+'"'+(bd.stand === k ? ' selected' : '')+'>'+esc(k)+' ('+s[k]+')</option>'; }).join('');
+}
+function bdLegende(){
+  return '<details class="bd-legende bst-screen"><summary>Was bedeuten die Symbole?</summary><div>'
+    + Object.keys(BD_GHS_NAME).map(function(c){ return '<span class="bd-leg">'+bdGhsSvg(c)+esc(BD_GHS_NAME[c])+'</span>'; }).join('')
+    + '</div></details>';
+}
+function bdEnsure(host, fertig){
+  if(bd.daten){ fertig(); return; }
+  host.innerHTML = '<div class="empty-state">Wird geladen …</div>';
+  var statisch = function(){ return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.statisch = j.zeilen; bd.daten = j.zeilen; bd.edit = false; }); };
+  invLaden().then(function(items){
+    if(items.length){ bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true; return; }
+    return statisch();
+  }).catch(function(err){ console.error(err); bd.fehler = true; return statisch(); })
+    .then(function(){ fertig(); })
+    .catch(function(){ host.innerHTML = '<div class="empty-state">Der Bestand konnte nicht geladen werden.</div>'; });
+}
+function bdRender(){
+  var host = document.getElementById('bstBody'); if(!host) return;
+  if(!bd.daten){ bdEnsure(host, bdRender); return; }
+  var rows = bdFilter(), h = '';
+  if(bd.statisch || bd.fehler){
+    h += '<div class="bst-karte bst-screen bd-hinweis">'+(bd.fehler ? 'Die Datenbank liess sich nicht lesen, gezeigt wird die feste Fassung vom 10.12.2026 (nur Ansicht).'
+       : 'Der Bestand ist noch nicht in der Datenbank. ')
+       + (bd.statisch ? '<button class="btn btn-primary btn-sm" id="bdImport" type="button">📥 '+bd.statisch.length+' Einträge einlesen</button> <span class="vg-hint" style="margin:0">Einmalig – danach kann jede Lehrperson ändern, nachbestellen und Lieferungen eintragen.</span>' : '')+'</div>';
+  }
+  h += '<div class="bst-karte bst-screen bd-leiste"><input id="bdQ" class="modal-input" type="search" placeholder="Suchen: Thermit, Kupfer, Becherglas …" value="'+esc(bd.q)+'" autocomplete="off">'
+     + '<select id="bdStand" class="modal-input">'+bdStandOpt()+'</select>'
+     + '<select id="bdNur" class="modal-input"><option value="">Alles</option><option value="gef"'+(bd.nur === 'gef' ? ' selected' : '')+'>Nur Gefahrstoffe</option><option value="offen"'+(bd.nur === 'offen' ? ' selected' : '')+'>Nur Unklares</option></select>'
+     + (bd.edit ? '<button class="btn btn-primary btn-sm" id="bdNeu" type="button">＋ Neuer Eintrag</button>' : '') + '</div>';
+  h += bdLegende();
+  h += '<div class="bst-blatt"><div class="bd-zaehler" id="bdZaehler">'+rows.length+' von '+bd.daten.length+' Einträgen</div><div id="bdListe">'+bdTabelle(rows.slice(0, 300))+'</div>'
+     + (rows.length > 300 ? '<p class="bst-summe">Die ersten 300 werden gezeigt, bitte die Suche eingrenzen.</p>' : '') + '</div>';
+  host.innerHTML = h;
+  bdVerdrahten(host);
+}
+function bdVerdrahten(host){
+  var q = document.getElementById('bdQ');
+  if(q) q.addEventListener('input', function(){
+    bd.q = q.value; var r = bdFilter();
+    document.getElementById('bdListe').innerHTML = bdTabelle(r.slice(0, 300));
+    document.getElementById('bdZaehler').textContent = r.length+' von '+bd.daten.length+' Einträgen';
+  });
+  var s = document.getElementById('bdStand'); if(s) s.addEventListener('change', function(){ bd.stand = s.value; bdRender(); });
+  var n = document.getElementById('bdNur'); if(n) n.addEventListener('change', function(){ bd.nur = n.value; bdRender(); });
+  var nb = document.getElementById('bdNeu'); if(nb) nb.addEventListener('click', function(){ bdDialog(null); });
+  var im = document.getElementById('bdImport');
+  if(im) im.addEventListener('click', function(){
+    im.disabled = true; im.textContent = 'Lese ein …';
+    window.materialBruecke.importieren(bd.statisch).then(function(){ toast('Bestand eingelesen.'); bd.daten = null; bd.statisch = null; bdRender(); })
+      .catch(function(err){ console.error(err); toast('Einlesen hat nicht geklappt.'); im.disabled = false; im.textContent = 'Nochmals versuchen'; });
+  });
+  host.onclick = function(e){
+    var b = e.target.closest('[data-bd]'); if(!b || !bd.edit) return;
+    var a = b.getAttribute('data-bd'), z = bdByKey(b.getAttribute('data-k')); if(!z) return;
+    if(a === 'edit') bdDialog(z);
+    else if(a === 'plus' || a === 'minus') bdAnz(z, a === 'plus' ? 1 : -1);
+    else if(a === 'best'){
+      window.materialBruecke.nachbestellen(z).then(function(r){ toast(r && r.schon ? 'Steht schon auf der Bestellliste.' : '🛒 Auf die Bestellliste gesetzt.'); })
+        .catch(function(err){ console.error(err); toast('Konnte nicht eingetragen werden.'); });
+    }
+  };
+}
+function bdNeuZeichnen(){ if(bst.ansicht === 'gefahr') bdRenderGefahr(); else bdRender(); }
+function bdAnz(z, d){
+  var alt = z.anz, neu = Math.max(0, (Number(z.anz) || 0) + d); if(neu === alt) return;
+  z.anz = neu; bdNeuZeichnen();
+  window.materialBruecke.speichern(z.id, z).then(function(sp){ Object.assign(z, sp); })
+    .catch(function(err){ console.error(err); z.anz = alt; bdNeuZeichnen(); toast('Konnte nicht gespeichert werden.'); });
+}
+function bdDialog(z){
+  var neu = !z, d = z || {stand:bd.stand || '', fach:'', name:'', menge:'', anz:1, bem:'', gefahr:'', status:''}, armed = false;
+  var stande = {}; bd.daten.forEach(function(x){ stande[x.stand] = 1; });
+  openModal('<h3>'+(neu ? '＋ Neuer Eintrag' : '✏️ Eintrag bearbeiten')+'</h3>'
+    + '<label class="bst-lbl" for="bdeName">Gegenstand</label><input id="bdeName" class="modal-input" maxlength="200" value="'+esc(d.name)+'">'
+    + '<div class="bst-edit-grid2"><div><label class="bst-lbl" for="bdeAnz">Anzahl (Gebinde/Stück)</label><input id="bdeAnz" class="modal-input" type="number" min="0" step="1" value="'+esc(d.anz)+'"></div>'
+    + '<div><label class="bst-lbl" for="bdeMenge">Menge je Gebinde</label><input id="bdeMenge" class="modal-input" maxlength="60" value="'+esc(d.menge)+'" placeholder="z. B. 500 g"></div></div>'
+    + '<label class="bst-lbl" for="bdeStand">Standort</label><input id="bdeStand" class="modal-input" list="bdeStandL" maxlength="120" value="'+esc(d.stand)+'"><datalist id="bdeStandL">'+Object.keys(stande).map(function(k){ return '<option value="'+esc(k)+'">'; }).join('')+'</datalist>'
+    + '<label class="bst-lbl" for="bdeFach">Fach / Bereich</label><input id="bdeFach" class="modal-input" maxlength="120" value="'+esc(d.fach)+'">'
+    + '<label class="bst-lbl" for="bdeGef">Gefahrstoff-Hinweis</label><input id="bdeGef" class="modal-input" maxlength="200" value="'+esc(d.gefahr)+'" placeholder="z. B. ätzend, entzündlich, giftig">'
+    + '<label class="bst-lbl" for="bdeBem">Bemerkung</label><input id="bdeBem" class="modal-input" maxlength="300" value="'+esc(d.bem)+'">'
+    + '<label class="bst-lbl" for="bdeSt">Markierung</label><select id="bdeSt" class="modal-input"><option value="">keine</option><option value="Foto"'+(d.status === 'Foto' ? ' selected' : '')+'>unklar</option><option value="Zahl prüfen"'+(d.status === 'Zahl prüfen' ? ' selected' : '')+'>Zahl prüfen</option></select>'
+    + '<div class="modal-actions">'+(neu ? '' : '<button class="btn btn-ghost btn-sm" id="bdeDel" type="button" style="margin-right:auto">🗑 Löschen</button>')
+    + '<button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="modalOk" type="button">Speichern</button></div>');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('modalOk').addEventListener('click', function(){
+    var n = { stand:document.getElementById('bdeStand').value.trim(), fach:document.getElementById('bdeFach').value.trim(), name:document.getElementById('bdeName').value.trim(),
+      menge:document.getElementById('bdeMenge').value.trim(), anz:Math.max(0, parseInt(document.getElementById('bdeAnz').value, 10) || 0), bem:document.getElementById('bdeBem').value.trim(),
+      gefahr:document.getElementById('bdeGef').value.trim(), status:document.getElementById('bdeSt').value, ord:d.ord };
+    if(!n.name || !n.stand){ toast('Gegenstand und Standort fehlen.'); return; }
+    (neu ? window.materialBruecke.neu(n) : window.materialBruecke.speichern(z.id, n)).then(function(sp){
+      if(neu) bd.daten.push(sp); else bd.daten[bd.daten.indexOf(z)] = sp;
+      closeModal(); bdNeuZeichnen(); toast('Gespeichert.');
+    }).catch(function(err){ console.error(err); toast('Konnte nicht gespeichert werden.'); });
+  });
+  var del = document.getElementById('bdeDel');
+  if(del) del.addEventListener('click', function(){
+    if(!armed){ armed = true; del.textContent = 'Wirklich löschen?'; return; }
+    window.materialBruecke.loeschen(z.id).then(function(){ bd.daten.splice(bd.daten.indexOf(z), 1); closeModal(); bdNeuZeichnen(); toast('Gelöscht.'); })
+      .catch(function(err){ console.error(err); toast('Konnte nicht gelöscht werden.'); });
+  });
+}
+/* ⚠️ Gefahrstoffe: Hinweise zur gemeinsamen Lagerung und alle Stoffe nach Symbol. Nur ein Vorschlag aus Allgemeinwissen, ersetzt kein Sicherheitsdatenblatt. */
+function bdWarnungen(){
+  var gr = {}, w = [];
+  bd.daten.forEach(function(z){ var k = z.stand + '\u0001' + z.fach; (gr[k] = gr[k] || []).push(z); });
+  Object.keys(gr).forEach(function(k){
+    var ox = [], br = [], cy = [], sa = [], t = k.split('\u0001');
+    gr[k].forEach(function(z){
+      var g = z.gefahr || '', n = invNorm(z.name);
+      if(/oxidierend/i.test(g)) ox.push(z.name);
+      if(/entz[üu]ndlich|brandgef|pyrotech/i.test(g) || /phosphor/.test(n)) br.push(z.name);
+      if(/blaus|h2s/i.test(g)) cy.push(z.name);
+      if(/saure/.test(n) && /ätzend/.test(g)) sa.push(z.name);
+    });
+    if(ox.length && br.length) w.push({t:'Oxidationsmittel neben Brennbarem', o:t[0]+' · '+t[1], a:ox.slice(0, 4), b:br.slice(0, 4)});
+    if(cy.length && sa.length) w.push({t:'Stoff mit Säure-Gefahr neben Säuren', o:t[0]+' · '+t[1], a:cy.slice(0, 4), b:sa.slice(0, 4)});
+  });
+  return w;
+}
+function bdRenderGefahr(){
+  var host = document.getElementById('bstBody'); if(!host) return;
+  if(!bd.daten){ bdEnsure(host, function(){ if(bst.ansicht === 'gefahr') bdRenderGefahr(); }); return; }
+  var h = bdLegende(), w = bdWarnungen();
+  h += '<div class="bst-karte"><b>Zur Lagerung prüfen</b>' + (w.length ? w.map(function(x){
+    return '<div class="bd-w"><div class="bd-wt">⚠ '+esc(x.t)+' <span class="bst-bem">'+esc(x.o)+'</span></div><div>'+esc(x.a.join(', '))+' <span class="bst-bem">neben</span> '+esc(x.b.join(', '))+'</div></div>';
+  }).join('') : '<p class="vg-hint">Keine Auffälligkeiten gefunden.</p>') + '</div>';
+  Object.keys(BD_GHS_NAME).forEach(function(c){
+    var rows = bd.daten.filter(function(z){ return bdCodes(z.gefahr).indexOf(c) >= 0; });
+    if(!rows.length) return;
+    h += '<div class="bst-blatt bd-gruppe"><div class="bd-gkopf">'+bdGhsSvg(c)+'<b>'+esc(BD_GHS_NAME[c])+'</b><span>'+rows.length+'</span></div>'+bdTabelle(rows)+'</div>';
+  });
+  host.innerHTML = h;
+  bdVerdrahten(host);
 }
 /* 🧪 Brücke für «Material und Bestellungen» (Seite material/ im iframe, gleiche Origin): Inventar in Firestore (inventar/{id}),
    Nachbestellen (legt einen Posten in bestellungen/ an, mit invId) und Wareneingang (📦 in der Bestellliste, bstGeliefert). */
@@ -11621,7 +11810,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 3;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 4;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',
@@ -31275,8 +31464,9 @@ function renderBestellungen(){
   var html = '<div class="bst-wrap" data-b="'+bst.bereich+'">';
   html += '<div class="back-row"><button class="btn btn-ghost btn-sm" id="backBtn" type="button">&larr; '+(bst.von ? esc((subjectById(bst.von) || {}).name || 'Fach') : 'Klassenzimmer')+'</button>'
         + '<button class="btn btn-ghost btn-sm" id="bstDruck" type="button">🖨️ Drucken (⌘P)</button></div>';
+  html += '<div class="bst-kopf"><img src="assets/icons/kz-material-bestellungen.webp" alt=""><div><b>Material und Bestellungen</b><span>Bestellliste und Bestand von Bio- und Chemiezimmer, gemeinsam für alle Lehrpersonen</span></div></div>';
   html += '<div class="bst-tabs bst-screen">';
-  [['liste','🛒 Bestellliste'], ['bestand','🧪 Bestand Bio-/Chemiezimmer']].forEach(function(t){
+  [['liste','🛒 Bestellliste'], ['bestand','🧪 Bestand'], ['gefahr','⚠️ Gefahrstoffe']].forEach(function(t){
     html += '<button class="bst-tab-btn'+(t[0] === bst.ansicht ? ' on' : '')+'" data-bb="'+t[0]+'" type="button">'+t[1]+'</button>';
   });
   html += '</div><div id="bstBody"><div class="empty-state">Wird geladen …</div></div></div>';
@@ -31286,11 +31476,8 @@ function renderBestellungen(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-bb]'), function(b){
     b.addEventListener('click', function(){ bst.ansicht = b.getAttribute('data-bb'); renderBestellungen(); });
   });
-  if(bst.ansicht === 'bestand'){
-    var bh = document.getElementById('bstBody');
-    bh.innerHTML = '<iframe title="Bestand Bio-/Chemiezimmer" src="material/?v='+MATERIAL_VERSION+'" style="width:100%;height:calc(100vh - 190px);min-height:480px;border:1px solid var(--border);border-radius:12px;background:#fff"></iframe>';
-    return;
-  }
+  if(bst.ansicht === 'bestand'){ bdRender(); return; }
+  if(bst.ansicht === 'gefahr'){ bdRenderGefahr(); return; }
   bstLoad().then(paintBestellungen).catch(function(err){ console.error(err); toast('Konnte nicht geladen werden.'); });
 }
 
@@ -31468,11 +31655,7 @@ function paintBestellungen(){
   var imArchiv = alle.filter(bstArchiviert).length;
   var offenAlle = alle.filter(function(r){ return !r.bestellt; }), summeAlle = 0;
   offenAlle.forEach(function(r){ if(typeof r.preis === 'number') summeAlle += r.preis * bstMenge(r); });
-  var h = '<div class="bst-screen bst-banner"><img src="assets/icons/kz-material-bestellungen.webp" alt=""><div class="bst-banner-t"><b>'+b.icon+' '+esc(b.name)+'</b><span>Bestellungen – gemeinsame Liste aller Lehrpersonen</span></div>'
-        + '<div class="bst-stats"><div class="bst-stat"><b>'+offenAlle.length+'</b><span>offen</span></div>'
-        + '<div class="bst-stat"><b>'+(alle.length - offenAlle.length)+'</b><span>bestellt</span></div>'
-        + (summeAlle ? '<div class="bst-stat"><b>'+bstChf(summeAlle)+'</b><span>CHF offen</span></div>' : '') + '</div></div>';
-  h += '<div class="bst-screen">';
+  var h = '<div class="bst-screen">';
   if(b.katalog){
     h += '<div class="bst-suche bst-karte"><label class="bst-lbl" for="bstSuche">🔎 Im Bachmann-Katalog suchen (Name oder Nummer)</label>'
        + '<input id="bstSuche" class="modal-input" type="search" placeholder="z. B. Universalindikator oder C3900" autocomplete="off">'

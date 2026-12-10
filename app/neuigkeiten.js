@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-10-material-design', datum:'2026-12-10', fuer:'lehrer', text:'🧪 «Material und Bestellungen» hat ein neues, einheitliches Aussehen (Laborblatt): drei Reiter Bestellliste, Bestand und Gefahrstoffe, mit echten Gefahrensymbolen. Am Handy werden die Einträge zu Karten.'},
   {id:'2026-12-10-inventar-live', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Der Bestand von Bio- und Chemiezimmer liegt jetzt in der Library und kann von allen Lehrpersonen geändert werden: Anzahl mit ＋/−, Einträge bearbeiten, mit 🛒 direkt nachbestellen. In der Bestellliste trägt 📦 eine Lieferung ins Inventar ein.'},
   {id:'2026-12-10-material-bestellungen', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Im Klassenzimmer unter «Organisation» gibt es jetzt «Material und Bestellungen»: die Bestellliste und daneben der Bestand von Bio- und Chemiezimmer. Die Bereiche Textiles und Holz-/Metallwerken sind weg.'},
   {id:'2026-12-10-material-chemie', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Neu im Klassenzimmer unter «Organisation»: «Material und Bestellungen». Der ganze Bestand von Bio- und Chemiezimmer ist durchsuchbar, mit Standort, Gefahrstoff-Hinweisen und Warnungen bei gemeinsamer Lagerung.'},
