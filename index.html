@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=aa552de280" defer></script>
+<script src="app/neuigkeiten.js?v=3c1f6e5326" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -2071,12 +2071,12 @@ function bdLegende(){
 function bdEnsure(host, fertig){
   if(bd.daten){ fertig(); return; }
   host.innerHTML = '<div class="empty-state">Wird geladen …</div>';
-  var statisch = function(){ return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.statisch = j.zeilen; bd.daten = j.zeilen; bd.edit = false; }); };
+  var statisch = function(){ return fetch('material/daten.json?v=' + MATERIAL_VERSION, {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){ bd.statisch = j.zeilen; bd.daten = j.zeilen; bd.edit = false; }); };
   invLaden().then(function(items){
     if(items.length){
       bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true;
-      var alte = items.filter(function(x){ return /^[ikm]\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
-      if(alte.length) return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.neuerStand = { rows:j.zeilen, alte:alte }; });
+      var alte = items.filter(function(x){ return /^[ikmno]\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
+      if(alte.length) return fetch('material/daten.json?v=' + MATERIAL_VERSION, {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){ bd.neuerStand = { rows:j.zeilen, alte:alte }; });
       return;
     }
     return statisch();
@@ -2242,7 +2242,7 @@ window.materialBruecke = {
     for(i = 0; i < rows.length; i += 400){
       (function(teil){
         var b = writeBatch();
-        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'n' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
+        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'p' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
         jobs.push(b.commit());
       })(rows.slice(i, i + 400));
     }
@@ -6856,6 +6856,7 @@ async function authGeaendert(user){
       try{ prNeu = sessionStorage.getItem(PRUEF_NEU_KEY); sessionStorage.removeItem(PRUEF_NEU_KEY); }catch(e){}
     }
     state.route = prNeu ? {name:'pruefungen'} : {name:'home'};
+    if(!prNeu) seiteWiederherstellen();
     render();
     if(prNeu) pruefNeuNachWechsel(prNeu);
     layoutLoad();
@@ -6920,7 +6921,49 @@ function verlaufKey(r){
   try{ return JSON.stringify(r, function(k, v){ return k === 'resource' && v ? (v.id || '') : v; }); }
   catch(e){ return (r && r.name) || ''; }
 }
+/* ♻️ Seite nach Neuladen (⌘R) wiederherstellen: aktuelle Seite, Reiter, Suche und Scrollstand liegen im sessionStorage (nur dieser Tab). */
+var SEITE_KEY = 'hl_seite', SEITE_ROUTEN = ['klassenzimmer','bestellungen','kzmaterial','lernstand','stundenplan','kalender','tools','raeume','sitzplan','aemtliplan','subject','pruefungen','werkstatt','earlybird'];
+var seiteScroll = null;
+function seiteMerken(){
+  try{
+    var r = state.route;
+    if(!r || !state.profile || r.name === 'loading' || r.name === 'login') return;   // vor der Anmeldung nichts überschreiben
+    if(SEITE_ROUTEN.indexOf(r.name) < 0){ sessionStorage.removeItem(SEITE_KEY); return; }
+    var alt = null; try{ alt = JSON.parse(sessionStorage.getItem(SEITE_KEY) || 'null'); }catch(e){}
+    var gleich = alt && JSON.stringify(alt.route) === JSON.stringify(r);
+    sessionStorage.setItem(SEITE_KEY, JSON.stringify({ route:r, bst: r.name === 'bestellungen' ? { ansicht:bst.ansicht, q:bd.q || '', stand:bd.stand || '' } : null, scroll: gleich ? alt.scroll : null }));
+  }catch(e){}
+}
+document.addEventListener('scroll', function(e){
+  clearTimeout(seiteScroll);
+  seiteScroll = setTimeout(function(){
+    try{
+      var raw = sessionStorage.getItem(SEITE_KEY); if(!raw) return;
+      var o = JSON.parse(raw), t = e.target, sel = null, top = 0;
+      if(t === document || t === document.documentElement || t === document.body){ sel = 'window'; top = window.scrollY; }
+      else if(t && t.nodeType === 1){ sel = t.id ? '#' + t.id : (t.classList && t.classList[0] ? '.' + t.classList[0] : null); top = t.scrollTop; }
+      if(!sel) return;
+      o.scroll = { sel:sel, top:top }; sessionStorage.setItem(SEITE_KEY, JSON.stringify(o));
+    }catch(err){}
+  }, 200);
+}, true);
+function seiteWiederherstellen(){
+  try{
+    var nav = performance.getEntriesByType('navigation')[0];
+    if(!nav || nav.type !== 'reload') return false;
+    var o = JSON.parse(sessionStorage.getItem(SEITE_KEY) || 'null');
+    if(!o || !o.route || SEITE_ROUTEN.indexOf(o.route.name) < 0) return false;
+    if(o.route.name === 'bestellungen' && o.bst){
+      if(['liste','bestand','geraete','gefahr'].indexOf(o.bst.ansicht) >= 0) bst.ansicht = o.bst.ansicht;
+      bd.q = o.bst.q || ''; bd.stand = o.bst.stand || '';
+    }
+    state.route = o.route;
+    if(o.scroll){ [350, 900, 1800].forEach(function(ms){ setTimeout(function(){ try{ if(o.scroll.sel === 'window') window.scrollTo(0, o.scroll.top); else { var el = document.querySelector(o.scroll.sel); if(el) el.scrollTop = o.scroll.top; } }catch(e){} }, ms); }); }
+    return true;
+  }catch(e){ return false; }
+}
 function verlaufMerken(){
+  seiteMerken();
   var r = state.route, n = r && r.name;
   if(!n || n === 'loading' || n === 'login' || !state.profile){ verlauf = {stapel:[], vor:[], akt:null, aktKey:'', sprung:false}; return; }
   var key = verlaufKey(r);
@@ -11945,7 +11988,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 12;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 13; /* bei neuer Daten-Version: Buchstabe der Import-Ids (p…) weiterzählen und in der alte-Ids-Prüfung ergänzen */   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',
