@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material und Chemikalien</title>
+<!--
+  🧪 Material und Chemikalien (NT, nur Lehrperson) — Helfenberger's Library
+  Bestandesaufnahme Bio-/Chemiezimmer vom 10.12.2026 (daten.json, aus der Excel). Suche, Filter, Gefahrstoff-Liste,
+  Standort-Übersicht, Offenes, Drucken. Kein Firestore: die Daten kommen mit dem Deploy. Mengen laut Jan, nicht gesichert;
+  Gefahrstoff-Hinweise sind Vorschläge aus Allgemeinwissen, kein Ersatz fürs Sicherheitsdatenblatt.
+-->
+<style>
+  :root{
+    --bg:#F4F5FA; --surface:#FFFFFF; --surface-2:#EEF0F8; --border:#DDE1EE;
+    --text:#1C2033; --muted:#666C87; --acc:#1F7A8C; --acc-soft:#DDF0F4; --warn:#B26A00; --warn-soft:#FFF2CC;
+    --bad:#C0243B; --bad-soft:#FBE3E7; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#14161F; --surface:#1C1F2E; --surface-2:#242840; --border:#323752; --text:#EDEEF7; --muted:#A0A5C2;
+      --acc:#5CC4D8; --acc-soft:#16333A; --warn:#F0B34A; --warn-soft:#3A2F14; --bad:#FF7A8C; --bad-soft:#3B1A22; color-scheme: dark;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Calibri,"Segoe UI",system-ui,sans-serif}
+  header{padding:14px 16px 0}
+  h1{margin:0 0 2px;font-size:20px}
+  .sub{color:var(--muted);font-size:13px}
+  .hinweis{margin:10px 16px 0;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--text);font-size:13px;border:1px solid var(--border)}
+  nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px 0}
+  nav button{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 12px;border-radius:999px;font:inherit;cursor:pointer}
+  nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  main{padding:12px 16px 40px}
+  .leiste{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .leiste input,.leiste select{padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;min-width:0}
+  .leiste input[type=search]{flex:1 1 220px}
+  .zaehler{color:var(--muted);font-size:13px;margin:4px 0 8px}
+  table{border-collapse:collapse;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--surface-2);font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);position:sticky;top:0}
+  td.n{text-align:right;white-space:nowrap}
+  tr.offen td{background:var(--warn-soft)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;margin:1px 3px 1px 0;background:var(--surface-2);border:1px solid var(--border)}
+  .tag.r{background:var(--bad-soft);color:var(--bad);border-color:transparent;font-weight:600}
+  .tag.w{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+  .ort{color:var(--muted);font-size:12px}
+  .karte{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+  .karte h3{margin:0 0 6px;font-size:15px}
+  .karte.bad{border-color:var(--bad)}
+  .gruppe{margin:16px 0 6px;font-size:16px}
+  .leer{color:var(--muted);padding:20px 0}
+  .tabbtn{border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;padding:0;text-decoration:underline}
+  @media (max-width:640px){ th:nth-child(5),td:nth-child(5){display:none} }
+  @media print{
+    @page{margin:12mm}
+    body{background:#fff;color:#000;font-size:11px}
+    nav,.leiste,.hinweis.noprint,.noprint{display:none!important}
+    th{position:static}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧪 Material und Chemikalien</h1>
+  <div class="sub" id="stand">Bio-/Chemiezimmer · Bestandesaufnahme</div>
+</header>
+<div class="hinweis">Mengen laut Jan, nicht gesichert (auch andere nehmen Material). Gefahrstoff-Hinweise sind ein Vorschlag aus Allgemeinwissen, vor Entscheiden Sicherheitsdatenblatt und kantonale Richtlinien prüfen.</div>
+<nav class="noprint" id="tabs">
+  <button data-t="suche" class="on">🔎 Suche</button>
+  <button data-t="gefahr">⚠️ Gefahrstoffe</button>
+  <button data-t="orte">🗄️ Standorte</button>
+  <button data-t="offen">🟡 Offen</button>
+  <button id="drucken" style="margin-left:auto">🖨️ Drucken</button>
+</nav>
+<main id="inhalt"><div class="leer">Lade …</div></main>
+<script>
+(function(){
+  'use strict';
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function norm(s){ return String(s || '').toLowerCase().replace(/ä/g,'a').replace(/ö/g,'o').replace(/ü/g,'u').replace(/ß/g,'ss'); }
+  var DATA = [], tab = 'suche', filt = {q:'', stand:'', kat:'', status:''};
+
+  // Gefahrstoff-Kategorien aus dem Hinweistext
+  var KATS = [
+    ['wasserreaktiv', /wasserreaktiv|reagiert mit wasser/i],
+    ['sehr giftig / giftig', /giftig(?!keit)/i],
+    ['krebserzeugend / reproduktionstoxisch', /krebs|reproduktionstox/i],
+    ['oxidierend', /oxidierend/i],
+    ['entzündlich / brandgefährlich', /entz[üu]ndlich|brandgef|pyrotech|staubexpl/i],
+    ['ätzend', /ätzend/i],
+    ['reizend / gesundheitsschädlich', /reizend|gesundheitssch/i],
+    ['umweltgefährlich', /umweltgef/i],
+    ['besondere Vorsicht', /blaus|h2s|unbekannt|selbsterhitz/i]
+  ];
+  function kats(z){ var out = []; KATS.forEach(function(k){ if(k[1].test(z.gefahr || '')) out.push(k[0]); }); return out; }
+  function rot(z){ return /krebs|sehr giftig|wasserreaktiv|extrem|pyrotech|brandgef/i.test(z.gefahr || ''); }
+
+  function filtern(){
+    var q = norm(filt.q).split(/\s+/).filter(Boolean);
+    return DATA.filter(function(z){
+      if(filt.stand && z.stand !== filt.stand) return false;
+      if(filt.kat === '_alle' && !z.gefahr) return false;
+      if(filt.kat && filt.kat !== '_alle' && kats(z).indexOf(filt.kat) < 0) return false;
+      if(filt.status === '_offen' && !z.status) return false;
+      if(!q.length) return true;
+      var h = norm([z.name, z.menge, z.bem, z.gefahr, z.fach, z.stand].join(' '));
+      return q.every(function(w){ return h.indexOf(w) >= 0; });
+    });
+  }
+  function zeile(z){
+    var g = z.gefahr ? '<span class="tag '+(rot(z)?'r':'w')+'">'+esc(z.gefahr)+'</span>' : '';
+    return '<tr'+(z.status?' class="offen"':'')+'><td><b>'+esc(z.name)+'</b>'+(z.bem?'<div class="ort">'+esc(z.bem)+'</div>':'')+'</td>'
+      + '<td class="n">'+esc(z.menge)+'</td><td class="n">'+esc(z.anz)+'</td>'
+      + '<td><div>'+esc(z.stand)+'</div><div class="ort">'+esc(z.fach)+'</div></td>'
+      + '<td>'+g+(z.status?'<span class="tag">'+esc(z.status)+'</span>':'')+'</td></tr>';
+  }
+  function tabelle(rows){
+    if(!rows.length) return '<div class="leer">Nichts gefunden.</div>';
+    return '<table><thead><tr><th>Gegenstand</th><th>Menge</th><th>Anz.</th><th>Wo</th><th>Hinweis</th></tr></thead><tbody>'
+      + rows.map(zeile).join('') + '</tbody></table>';
+  }
+  function standOptionen(){
+    var s = {}; DATA.forEach(function(z){ s[z.stand] = (s[z.stand] || 0) + 1; });
+    return '<option value="">Alle Standorte</option>' + Object.keys(s).map(function(k){ return '<option value="'+esc(k)+'"'+(filt.stand===k?' selected':'')+'>'+esc(k)+' ('+s[k]+')</option>'; }).join('');
+  }
+  function katOptionen(){
+    return '<option value="">Alle Hinweise</option><option value="_alle"'+(filt.kat==='_alle'?' selected':'')+'>Nur mit Gefahrstoff-Hinweis</option>'
+      + KATS.map(function(k){ return '<option value="'+esc(k[0])+'"'+(filt.kat===k[0]?' selected':'')+'>'+esc(k[0])+'</option>'; }).join('');
+  }
+
+  function renderSuche(){
+    var rows = filtern();
+    var h = '<div class="leiste"><input type="search" id="q" placeholder="Suchen: Thermit, Kupfer, Becherglas …" value="'+esc(filt.q)+'" autocomplete="off">'
+      + '<select id="fs">'+standOptionen()+'</select><select id="fk">'+katOptionen()+'</select>'
+      + '<select id="fst"><option value="">Alle</option><option value="_offen"'+(filt.status==='_offen'?' selected':'')+'>Nur Offenes</option></select></div>'
+      + '<div class="zaehler">'+rows.length+' von '+DATA.length+' Einträgen</div>'
+      + '<div id="liste">'+tabelle(rows.slice(0, 400))+'</div>' + (rows.length > 400 ? '<div class="zaehler">Nur die ersten 400 angezeigt, bitte Suche eingrenzen.</div>' : '');
+    document.getElementById('inhalt').innerHTML = h;
+    var q = document.getElementById('q');
+    q.addEventListener('input', function(){ filt.q = q.value; var r = filtern(); document.getElementById('liste').innerHTML = tabelle(r.slice(0,400)); document.querySelector('.zaehler').textContent = r.length+' von '+DATA.length+' Einträgen'; });
+    document.getElementById('fs').addEventListener('change', function(e){ filt.stand = e.target.value; renderSuche(); });
+    document.getElementById('fk').addEventListener('change', function(e){ filt.kat = e.target.value; renderSuche(); });
+    document.getElementById('fst').addEventListener('change', function(e){ filt.status = e.target.value; renderSuche(); });
+  }
+
+  // Warnungen pro Fach: Oxidationsmittel neben Brennbarem, Cyanid/Sulfid neben Säuren, Quecksilber
+  function warnungen(){
+    var gr = {}, w = [];
+    DATA.forEach(function(z){ var k = z.stand+'\u0001'+z.fach; (gr[k] = gr[k] || []).push(z); });
+    Object.keys(gr).forEach(function(k){
+      var l = gr[k], ox = [], br = [], cy = [], sa = [];
+      l.forEach(function(z){
+        var g = z.gefahr || '', n = norm(z.name);
+        if(/oxidierend/i.test(g)) ox.push(z);
+        if(/entz[üu]ndlich|brandgef|pyrotech/i.test(g) || /phosphor/.test(n)) br.push(z);
+        if(/blaus|h2s/i.test(g)) cy.push(z);
+        if(/saure/.test(n) && /ätzend/.test(g)) sa.push(z);
+      });
+      var teil = k.split('\u0001');
+      if(ox.length && br.length) w.push({t:'Oxidationsmittel neben Brennbarem', o:teil[0]+' · '+teil[1], a:ox.slice(0,4).map(function(z){return z.name;}), b:br.slice(0,4).map(function(z){return z.name;})});
+      if(cy.length && sa.length) w.push({t:'Stoff mit Säure-Gefahr neben Säuren', o:teil[0]+' · '+teil[1], a:cy.slice(0,4).map(function(z){return z.name;}), b:sa.slice(0,4).map(function(z){return z.name;})});
+    });
+    return w;
+  }
+
+  function renderGefahr(){
+    var h = '', w = warnungen();
+    h += '<h2 class="gruppe">Prüfen: gemeinsame Lagerung</h2>';
+    h += w.length ? w.map(function(x){ return '<div class="karte bad"><h3>'+esc(x.t)+'</h3><div class="ort">'+esc(x.o)+'</div><div>'+esc(x.a.join(', '))+'</div><div class="ort">neben</div><div>'+esc(x.b.join(', '))+'</div></div>'; }).join('') : '<div class="leer">Keine Auffälligkeiten gefunden.</div>';
+    KATS.forEach(function(k){
+      var rows = DATA.filter(function(z){ return kats(z).indexOf(k[0]) >= 0; });
+      if(!rows.length) return;
+      h += '<h2 class="gruppe">'+esc(k[0])+' ('+rows.length+')</h2>'+tabelle(rows);
+    });
+    document.getElementById('inhalt').innerHTML = h;
+  }
+
+  function renderOrte(){
+    var s = {}, ord = [];
+    DATA.forEach(function(z){ if(!s[z.stand]){ s[z.stand] = {n:0, anz:0, offen:0, gef:0, fach:{}}; ord.push(z.stand); } var o = s[z.stand]; o.n++; o.anz += Number(z.anz)||0; if(z.status) o.offen++; if(z.gefahr) o.gef++; o.fach[z.fach] = 1; });
+    var h = ord.map(function(k){ var o = s[k]; return '<div class="karte"><h3>'+esc(k)+'</h3><div class="ort">'+o.n+' Einträge · '+o.anz+' Gebinde/Stück · '+Object.keys(o.fach).length+' Fächer/Bereiche'
+      + (o.gef ? ' · <b>'+o.gef+' mit Gefahrstoff-Hinweis</b>' : '') + (o.offen ? ' · '+o.offen+' offen' : '') + '</div>'
+      + '<button class="tabbtn noprint" data-stand="'+esc(k)+'">Inhalt anzeigen</button></div>'; }).join('');
+    document.getElementById('inhalt').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-stand]'), function(b){ b.addEventListener('click', function(){ filt = {q:'', stand:b.getAttribute('data-stand'), kat:'', status:''}; setTab('suche'); }); });
+  }
+
+  function renderOffen(){
+    var rows = DATA.filter(function(z){ return z.status; });
+    document.getElementById('inhalt').innerHTML = '<div class="zaehler">'+rows.length+' Einträge mit Status «Foto», «Menge offen» oder «Zahl prüfen»</div>' + tabelle(rows);
+  }
+
+  function setTab(t){
+    tab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('#tabs button[data-t]'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
+    ({suche:renderSuche, gefahr:renderGefahr, orte:renderOrte, offen:renderOffen})[t]();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button[data-t]'), function(b){ b.addEventListener('click', function(){ setTab(b.getAttribute('data-t')); }); });
+  document.getElementById('drucken').addEventListener('click', function(){ window.print(); });
+
+  fetch('daten.json' + (location.search || '')).then(function(r){ return r.json(); }).then(function(d){
+    DATA = d.zeilen || [];
+    document.getElementById('stand').textContent = 'Bio-/Chemiezimmer · Stand '+String(d.stand||'').split('-').reverse().join('.')+' · '+DATA.length+' Einträge';
+    var q = /[?&]q=([^&]*)/.exec(location.search); if(q) filt.q = decodeURIComponent(q[1]);
+    setTab('suche');
+  }).catch(function(){ document.getElementById('inhalt').innerHTML = '<div class="leer">Daten konnten nicht geladen werden.</div>'; });
+})();
+</script>
+</body>
+</html>
