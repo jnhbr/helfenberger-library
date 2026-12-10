@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=fc3e32ecb8" defer></script>
+<script src="app/neuigkeiten.js?v=1ec5ebf77f" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1980,12 +1980,13 @@ function bdGhsHtml(z){
   if(bdSonst(z.gefahr)) h += '<span class="bd-warn" title="Besondere Vorsicht">⚠</span>';
   return h ? '<span class="bd-ghsreihe">'+h+'</span>' : '';
 }
+function bdArt(z){ return z.art || (!z.gefahr && /^(Chemiezimmer|Schülerplätze|Vorbereitungszimmer)/.test(z.stand || '') ? 'geraet' : 'chem'); }
 function bdArtJetzt(){ return bst.ansicht === 'geraete' ? 'geraet' : 'chem'; }
-function bdArtDaten(){ var a = bdArtJetzt(); return bd.daten.filter(function(z){ return (z.art || 'chem') === a; }); }
+function bdArtDaten(){ var a = bdArtJetzt(); return bd.daten.filter(function(z){ return bdArt(z) === a; }); }
 function bdFilter(){
   var q = invNorm(bd.q).split(' ').filter(Boolean), a = bdArtJetzt();
   return bd.daten.filter(function(z){
-    if((z.art || 'chem') !== a) return false;
+    if(bdArt(z) !== a) return false;
     if(bd.stand && z.stand !== bd.stand) return false;
     if(bd.nur === 'gef' && !z.gefahr) return false;
     if(bd.nur === 'offen' && !z.status) return false;
@@ -2025,7 +2026,12 @@ function bdEnsure(host, fertig){
   host.innerHTML = '<div class="empty-state">Wird geladen …</div>';
   var statisch = function(){ return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.statisch = j.zeilen; bd.daten = j.zeilen; bd.edit = false; }); };
   invLaden().then(function(items){
-    if(items.length){ bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true; return; }
+    if(items.length){
+      bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true;
+      var alte = items.filter(function(x){ return /^i\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
+      if(alte.length) return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.neuerStand = { rows:j.zeilen, alte:alte }; });
+      return;
+    }
     return statisch();
   }).catch(function(err){ console.error(err); bd.fehler = true; return statisch(); })
     .then(function(){ fertig(); })
@@ -2039,6 +2045,9 @@ function bdRender(){
     h += '<div class="bst-karte bst-screen bd-hinweis">'+(bd.fehler ? 'Die Datenbank liess sich nicht lesen, gezeigt wird die feste Fassung vom 10.12.2026 (nur Ansicht).'
        : 'Der Bestand ist noch nicht in der Datenbank. ')
        + (bd.statisch ? '<button class="btn btn-primary btn-sm" id="bdImport" type="button">📥 '+bd.statisch.length+' Einträge einlesen</button> <span class="vg-hint" style="margin:0">Einmalig – danach kann jede Lehrperson ändern, nachbestellen und Lieferungen eintragen.</span>' : '')+'</div>';
+  }
+  if(bd.neuerStand){
+    h += '<div class="bst-karte bst-screen bd-hinweis">🔄 Es gibt einen aufgeräumten Stand: Geräte &amp; Material sind getrennt und aufgeteilt, Fotos ausgewertet. <button class="btn btn-primary btn-sm" id="bdErsetzen" type="button">Neuen Stand übernehmen</button> <span class="vg-hint" style="margin:0">Ersetzt die zuerst eingelesenen Einträge (Änderungen daran gehen verloren). Selbst angelegte Einträge bleiben.</span></div>';
   }
   h += '<div class="bst-karte bst-screen bd-leiste"><input id="bdQ" class="modal-input" type="search" placeholder="'+(bdArtJetzt() === 'geraet' ? 'Suchen: Erlenmeyerkolben, Tiegelzange, Mikroskop …' : 'Suchen: Thermit, Kupfer, Natronlauge …')+'" value="'+esc(bd.q)+'" autocomplete="off">'
      + '<select id="bdStand" class="modal-input">'+bdStandOpt()+'</select>'
@@ -2062,6 +2071,12 @@ function bdVerdrahten(host){
   var n = document.getElementById('bdNur'); if(n) n.addEventListener('change', function(){ bd.nur = n.value; bdRender(); });
   var pl = document.getElementById('bdPlan'); if(pl) pl.addEventListener('click', function(){ bdPlanZeigen(null); });
   var nb = document.getElementById('bdNeu'); if(nb) nb.addEventListener('click', function(){ bdDialog(null); });
+  var er = document.getElementById('bdErsetzen');
+  if(er) er.addEventListener('click', function(){
+    er.disabled = true; er.textContent = 'Ersetze …';
+    window.materialBruecke.ersetzen(bd.neuerStand.rows, bd.neuerStand.alte).then(function(){ toast('Neuer Stand übernommen.'); bd.daten = null; bd.neuerStand = null; bdRender(); })
+      .catch(function(err){ console.error(err); toast('Hat nicht geklappt, bitte nochmals versuchen.'); er.disabled = false; er.textContent = 'Neuen Stand übernehmen'; });
+  });
   var im = document.getElementById('bdImport');
   if(im) im.addEventListener('click', function(){
     im.disabled = true; im.textContent = 'Lese ein …';
@@ -2099,7 +2114,7 @@ function bdDialog(z){
     + '<label class="bst-lbl" for="bdeFach">Fach / Bereich</label><input id="bdeFach" class="modal-input" maxlength="120" value="'+esc(d.fach)+'">'
     + '<label class="bst-lbl" for="bdeGef">Gefahrstoff-Hinweis</label><input id="bdeGef" class="modal-input" maxlength="200" value="'+esc(d.gefahr)+'" placeholder="z. B. ätzend, entzündlich, giftig">'
     + '<label class="bst-lbl" for="bdeBem">Bemerkung</label><input id="bdeBem" class="modal-input" maxlength="300" value="'+esc(d.bem)+'">'
-    + '<label class="bst-lbl" for="bdeArt">Gehört zu</label><select id="bdeArt" class="modal-input"><option value="chem"'+((d.art || 'chem') === 'chem' ? ' selected' : '')+'>🧪 Chemikalien</option><option value="geraet"'+(d.art === 'geraet' ? ' selected' : '')+'>🔬 Geräte &amp; Material</option></select>'
+    + '<label class="bst-lbl" for="bdeArt">Gehört zu</label><select id="bdeArt" class="modal-input"><option value="chem"'+(bdArt(d) === 'chem' ? ' selected' : '')+'>🧪 Chemikalien</option><option value="geraet"'+(bdArt(d) === 'geraet' ? ' selected' : '')+'>🔬 Geräte &amp; Material</option></select>'
     + '<label class="bst-lbl" for="bdeSt">Markierung</label><select id="bdeSt" class="modal-input"><option value="">keine</option><option value="Foto"'+(d.status === 'Foto' ? ' selected' : '')+'>unklar</option><option value="Zahl prüfen"'+(d.status === 'Zahl prüfen' ? ' selected' : '')+'>Zahl prüfen</option></select>'
     + '<div class="modal-actions">'+(neu ? '' : '<button class="btn btn-ghost btn-sm" id="bdeDel" type="button" style="margin-right:auto">🗑 Löschen</button>')
     + '<button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="modalOk" type="button">Speichern</button></div>');
@@ -2179,11 +2194,18 @@ window.materialBruecke = {
     for(i = 0; i < rows.length; i += 400){
       (function(teil){
         var b = writeBatch();
-        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'i' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
+        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'k' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
         jobs.push(b.commit());
       })(rows.slice(i, i + 400));
     }
     return Promise.all(jobs).then(function(){ return rows.length; });
+  },
+  ersetzen: function(rows, alteIds){
+    var jobs = Promise.resolve(), i;
+    for(i = 0; i < alteIds.length; i += 400){
+      (function(teil){ jobs = jobs.then(function(){ var b = writeBatch(); teil.forEach(function(id){ b.delete(doc(db, 'inventar', id)); }); return b.commit(); }); })(alteIds.slice(i, i + 400));
+    }
+    return jobs.then(function(){ return window.materialBruecke.importieren(rows); });
   },
   nachbestellen: function(x){
     return getDocs(collection(db, 'bestellungen')).then(function(snap){
@@ -11875,7 +11897,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 6;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 7;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',

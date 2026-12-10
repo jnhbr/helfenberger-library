@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-10-material-stand2', datum:'2026-12-10', fuer:'lehrer', text:'🔬 Material und Bestellungen: Geräte & Material sind jetzt gefüllt (aufgeteilt, mit neuen Funden von den Fotos). Im Bestand erscheint oben «Neuen Stand übernehmen».'},
   {id:'2026-12-10-material-geraete', datum:'2026-12-10', fuer:'lehrer', text:'🔬 Neu in «Material und Bestellungen»: der Reiter «Geräte & Material» (Glas, Stative, Mikroskope, Bastelmaterial …) neben den Chemikalien. Dazu ein Raumplan: «Wo ist das?» zeigt den Schrank, und gefährliche Stoffe sind aufklappbar.'},
   {id:'2026-12-10-material-design', datum:'2026-12-10', fuer:'lehrer', text:'🧪 «Material und Bestellungen» hat ein neues, einheitliches Aussehen (Laborblatt): drei Reiter Bestellliste, Bestand und Gefahrstoffe, mit echten Gefahrensymbolen. Am Handy werden die Einträge zu Karten.'},
   {id:'2026-12-10-inventar-live', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Der Bestand von Bio- und Chemiezimmer liegt jetzt in der Library und kann von allen Lehrpersonen geändert werden: Anzahl mit ＋/−, Einträge bearbeiten, mit 🛒 direkt nachbestellen. In der Bestellliste trägt 📦 eine Lieferung ins Inventar ein.'},
