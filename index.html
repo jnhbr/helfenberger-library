@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=03e7e00e3e">
+<link rel="stylesheet" href="app/stil.css?v=c75f34fb80">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=3c1f6e5326" defer></script>
+<script src="app/neuigkeiten.js?v=c12582b2fc" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -2267,6 +2267,34 @@ window.materialBruecke = {
     });
   }
 };
+/* 🛒 Lager-Rückfrage: steht der Posten schon im Bestand, vor dem Eintragen fragen (aufgebraucht / zusätzlich / nicht nötig). */
+function bstLagerTreffer(items, text){
+  var q = invNorm(text); if(q.length < 3) return [];
+  var woerter = q.split(' ').filter(function(w){ return w.length >= 4; });
+  return items.filter(function(i){
+    if(Number(i.anz) === 0 || !i.name) return false;
+    var n = invNorm(i.name); if(n.length < 4) return false;
+    if(n === q || n.indexOf(q) >= 0 || (n.length >= 6 && q.indexOf(n) >= 0)) return true;
+    return woerter.length > 0 && woerter.every(function(w){ return n.indexOf(w) >= 0; });
+  }).slice(0, 4);
+}
+function bstLagerFrage(text, weiter){
+  invLaden().then(function(items){
+    var t = bstLagerTreffer(items, text);
+    if(!t.length){ weiter({}); return; }
+    var h = '<h3>📦 Wir haben das noch im Lager</h3><p class="vg-hint">Du willst «'+esc(text)+'» bestellen. Im Bestand steht:</p><div class="bst-lager">'
+      + t.map(function(i, k){ return '<label class="bst-lager-zeile"><input type="radio" name="bstLager" value="'+k+'"'+(k === 0 ? ' checked' : '')+'> <span><b>'+esc(i.name)+'</b><br><span class="bst-bem">'+esc(i.stand || '')+(i.fach ? ' · '+esc(i.fach) : '')+' · Bestand: '+esc(i.menge || '')+(i.anz ? ' ('+esc(i.anz)+' ×)' : '')+'</span></span></label>'; }).join('')
+      + '</div><p><b>Hast du es aufgebraucht?</b></p><div class="modal-actions" style="flex-wrap:wrap;gap:8px;">'
+      + '<button class="btn btn-primary btn-sm" id="bstLgAuf" type="button">Ja, aufgebraucht – ersetzen</button>'
+      + '<button class="btn btn-ghost btn-sm" id="bstLgPlus" type="button">Zusätzlich bestellen</button>'
+      + '<button class="btn btn-ghost btn-sm" id="bstLgNein" type="button">Nicht nötig – ist noch da</button></div>';
+    openModal(h, 'bst-lager-modal');
+    var wahl = function(){ var r = document.querySelector('input[name=bstLager]:checked'); return t[r ? parseInt(r.value, 10) : 0]; };
+    document.getElementById('bstLgAuf').addEventListener('click', function(){ var z = wahl(); closeModal(); weiter({inv:z, aufgebraucht:true}); });
+    document.getElementById('bstLgPlus').addEventListener('click', function(){ var z = wahl(); closeModal(); weiter({inv:z, aufgebraucht:false}); });
+    document.getElementById('bstLgNein').addEventListener('click', function(){ var z = wahl(); closeModal(); toast('Nicht eingetragen – ist im Lager: '+(z.stand || '')+'.'); weiter({abbruch:true}); });
+  }).catch(function(err){ console.error(err); weiter({}); });
+}
 /* 📦 Wareneingang: bestellter Posten ins Inventar (Anzahl erhöhen oder neu unter «Wareneingang»). */
 function bstGeliefert(r){
   if(!r) return;
@@ -31913,10 +31941,21 @@ function paintBestellungen(){
     var daten = { bereich:b.id, bez:text, anzahl:anz.value.trim(), nr:nr.value.trim(), preis:zahl, bem:bem.value.trim(),
       lief:document.getElementById('bstLief').value, liefName:document.getElementById('bstLiefN').value.trim(),
       datum:todayStr(), lehrer:rbuIch(), vonUid:state.user.uid, bestellt:false, bestelltAm:'', ord:Date.now() };
-    var ref = doc(collection(db, 'bestellungen'));
-    setDoc(ref, daten).then(function(){
-      daten.id = ref.id; bst.rows.push(daten); paintBestellungen(); toast('Eingetragen.');
-    }).catch(function(err){ console.error(err); toast('Konnte nicht gespeichert werden.'); });
+    bstLagerFrage(text, function(res){
+      if(res.abbruch) return;
+      var vorher = Promise.resolve();
+      if(res.inv){
+        daten.invId = res.inv.id; daten.geliefert = false;
+        daten.bem = (daten.bem ? daten.bem + ' · ' : '') + (res.aufgebraucht ? 'Lager aufgebraucht (' : 'Zusätzlich, im Lager: ') + (res.aufgebraucht ? (res.inv.stand || '') + ')' : (res.inv.menge || res.inv.anz || '') + ' (' + (res.inv.stand || '') + ')');
+        daten.bem = daten.bem.slice(0, 300);
+        if(res.aufgebraucht) vorher = setDoc(doc(db, 'inventar', res.inv.id), invDaten(Object.assign({}, res.inv, {anz:0, bem:((res.inv.bem ? res.inv.bem + ' · ' : '') + 'aufgebraucht, nachbestellt ' + todayStr()).slice(0, 300)})))
+          .catch(function(err){ console.error(err); toast('Der Bestand konnte nicht auf 0 gesetzt werden.'); });
+      }
+      var ref = doc(collection(db, 'bestellungen'));
+      vorher.then(function(){ return setDoc(ref, daten); }).then(function(){
+        daten.id = ref.id; bst.rows.push(daten); paintBestellungen(); toast(res.aufgebraucht ? 'Eingetragen. Bestand steht auf 0, bis die Lieferung kommt.' : 'Eingetragen.');
+      }).catch(function(err){ console.error(err); toast('Konnte nicht gespeichert werden.'); });
+    });
   }
   var liefSel = document.getElementById('bstLief'), liefN = document.getElementById('bstLiefN');
   var liefAnzeige = function(){ liefN.style.display = liefSel.value === 'andere' ? '' : 'none'; };

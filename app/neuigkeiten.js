@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-10-bestellen-lager', datum:'2026-12-10', fuer:'lehrer', text:'🛒 Bestellliste: Steht ein Posten schon im Bestand, fragt die Library vorher «Wir haben das noch im Lager – aufgebraucht?» (ersetzen, zusätzlich bestellen oder nicht nötig).'},
   {id:'2026-12-10-material-standorte', datum:'2026-12-10', fuer:'lehrer', text:'🗺️ Material: Standorte heissen jetzt wie auf dem Raumplan (Schrank 1–12, A–α). «Wo ist das?» lässt den Schrank auf dem Plan aufleuchten. Im Bestand einmal «Neuen Stand übernehmen» drücken.'},
   {id:'2026-12-10-material-plan2', datum:'2026-12-10', fuer:'lehrer', text:'🗺️ Der Raumplan im Bestand folgt jetzt der Handskizze: Schränke 1–12 im Vorbereitungszimmer, A–α im Chemiezimmer. Im Bestand oben «Neuen Stand übernehmen» drücken, damit die neuen Schrank-Namen gelten.'},
   {id:'2026-12-10-material-stand2', datum:'2026-12-10', fuer:'lehrer', text:'🔬 Material und Bestellungen: Geräte & Material sind jetzt gefüllt (aufgeteilt, mit neuen Funden von den Fotos). Im Bestand erscheint oben «Neuen Stand übernehmen».'},
