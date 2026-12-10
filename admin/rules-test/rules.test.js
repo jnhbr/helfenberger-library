@@ -322,6 +322,25 @@ test('Bestellungen: Lehrpersonen tragen ein und ändern, Schüler:innen nicht', 
   await assertFails(updateDoc(doc(db.lp(), 'bestellungen/b1'), { vonUid: 'jan' }));
   await assertSucceeds(deleteDoc(doc(db.jan(), 'bestellungen/b1')));
 });
+const inv = (extra = {}) => ({ stand: 'Schrank 2', fach: 'Fach 1', name: 'Thermit', menge: '1000 g', anz: 3, bem: '', gefahr: 'brandgefährlich', status: '', ord: 1, upd: '2026-12-10', von: 'Test', ...extra });
+test('Inventar: Lehrpersonen lesen und ändern, Schüler:innen nicht', async () => {
+  await assertSucceeds(setDoc(doc(db.lp(), 'inventar/i1'), inv()));
+  await assertFails(setDoc(doc(db.lp(), 'inventar/i2'), inv({ name: '' })));
+  await assertFails(setDoc(doc(db.lp(), 'inventar/i3'), inv({ anz: -1 })));
+  await assertFails(setDoc(doc(db.lp(), 'inventar/i4'), inv({ anz: '3' })));
+  await assertFails(setDoc(doc(db.lp(), 'inventar/i5'), inv({ extra: 1, x1: 1, x2: 2, x3: 3 })));
+  await assertFails(setDoc(doc(db.sus(), 'inventar/i6'), inv()));
+  await assertSucceeds(getDoc(doc(db.jan(), 'inventar/i1')));
+  await assertFails(getDoc(doc(db.sus(), 'inventar/i1')));
+  await assertSucceeds(updateDoc(doc(db.jan(), 'inventar/i1'), { anz: 4 }));
+  await assertFails(updateDoc(doc(db.sus(), 'inventar/i1'), { anz: 9 }));
+  await assertSucceeds(deleteDoc(doc(db.lp(), 'inventar/i1')));
+});
+test('Bestellungen: Verknüpfung zum Inventar (invId, geliefert)', async () => {
+  await assertSucceeds(setDoc(doc(db.lp(), 'bestellungen/b8'), best('lp', { invId: 'i1', geliefert: false })));
+  await assertSucceeds(updateDoc(doc(db.lp(), 'bestellungen/b8'), { geliefert: true }));
+  await assertFails(setDoc(doc(db.lp(), 'bestellungen/b9'), best('lp', { invId: 5 })));
+});
 test('Energizer: nur wer es angelegt hat (und Jan) ändert und löscht', async () => {
   await seed('energizer/e1', en('lp'));
   await assertSucceeds(updateDoc(doc(db.lp(), 'energizer/e1'), { titel: 'Neu' }));

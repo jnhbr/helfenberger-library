@@ -200,6 +200,20 @@ function energizerOk() {
     && request.resource.data.get('tipp', '') is string && request.resource.data.get('tipp', '').size() <= 500;
 }
 
+function inventarOk() {
+  return request.resource.data.stand is string && request.resource.data.stand.size() > 0 && request.resource.data.stand.size() <= 120
+    && request.resource.data.fach is string && request.resource.data.fach.size() <= 120
+    && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+    && request.resource.data.menge is string && request.resource.data.menge.size() <= 60
+    && request.resource.data.anz is number && request.resource.data.anz >= 0 && request.resource.data.anz <= 100000
+    && request.resource.data.bem is string && request.resource.data.bem.size() <= 300
+    && request.resource.data.gefahr is string && request.resource.data.gefahr.size() <= 200
+    && request.resource.data.status is string && request.resource.data.status.size() <= 20
+    && request.resource.data.upd is string && request.resource.data.upd.size() == 10
+    && request.resource.data.von is string && request.resource.data.von.size() <= 80
+    && request.resource.data.keys().size() <= 14;
+}
+
 function bestellungOk() {
   return request.resource.data.bereich in ['nt', 'tw', 'hm']
     && request.resource.data.bez is string
@@ -214,6 +228,8 @@ function bestellungOk() {
     && request.resource.data.bestelltAm is string && request.resource.data.bestelltAm.size() <= 10
     && request.resource.data.get('lief', 'andere') in ['bachmann', 'andere']
     && request.resource.data.get('liefName', '') is string && request.resource.data.get('liefName', '').size() <= 60
+    && request.resource.data.get('invId', '') is string && request.resource.data.get('invId', '').size() <= 40
+    && request.resource.data.get('geliefert', false) is bool
     && request.resource.data.keys().size() <= 16;
 }
 
@@ -766,6 +782,12 @@ service cloud.firestore {
 
     // 🛒 Gemeinsame Nachbestell-Listen der Lehrpersonen (Klassenzimmer › Bestellungen): alle Lehrpersonen
     // tragen ein, ändern und löschen. delete separat (request.resource ist dort null).
+    match /inventar/{iid} {
+      allow read: if canReadAll();
+      allow create, update: if isTeacher() && inventarOk();
+      allow delete: if isTeacher();
+    }
+
     match /bestellungen/{bid} {
       allow read: if canReadAll();
       allow create: if isTeacher() && bestellungOk() && request.resource.data.vonUid == request.auth.uid;

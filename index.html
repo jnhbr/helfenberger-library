@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=abb67bec4f" defer></script>
+<script src="app/neuigkeiten.js?v=a928b4b1a7" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1899,6 +1899,67 @@ function mitQuelleName(q){
     return g ? g.name : 'Gruppe';
   }
   return q;
+}
+/* 🧪 Brücke für «Material und Bestellungen» (Seite material/ im iframe, gleiche Origin): Inventar in Firestore (inventar/{id}),
+   Nachbestellen (legt einen Posten in bestellungen/ an, mit invId) und Wareneingang (📦 in der Bestellliste, bstGeliefert). */
+function invNorm(s){ return String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function invDaten(x){
+  return { stand:String(x.stand || '').slice(0, 120), fach:String(x.fach || '').slice(0, 120), name:String(x.name || '').slice(0, 200), menge:String(x.menge || '').slice(0, 60),
+    anz:Math.max(0, Number(x.anz) || 0), bem:String(x.bem || '').slice(0, 300), gefahr:String(x.gefahr || '').slice(0, 200), status:String(x.status || '').slice(0, 20),
+    ord:Number(x.ord) || Date.now(), upd:todayStr(), von:String(rbuIch() || '').slice(0, 80) };
+}
+function invLaden(){
+  return getDocs(collection(db, 'inventar')).then(function(snap){ var out = []; snap.forEach(function(d){ var v = d.data(); v.id = d.id; out.push(v); }); return out; });
+}
+window.materialBruecke = {
+  laden: invLaden,
+  neu: function(x){
+    var d = invDaten(x); if(!d.stand || !d.name) return Promise.reject(new Error('Standort und Name fehlen'));
+    var ref = doc(collection(db, 'inventar'));
+    return setDoc(ref, d).then(function(){ d.id = ref.id; return d; });
+  },
+  speichern: function(id, x){ var d = invDaten(x); return setDoc(doc(db, 'inventar', id), d).then(function(){ d.id = id; return d; }); },
+  loeschen: function(id){ return deleteDoc(doc(db, 'inventar', id)); },
+  importieren: function(rows){
+    var jobs = [], i;
+    for(i = 0; i < rows.length; i += 400){
+      (function(teil){
+        var b = writeBatch();
+        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'i' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
+        jobs.push(b.commit());
+      })(rows.slice(i, i + 400));
+    }
+    return Promise.all(jobs).then(function(){ return rows.length; });
+  },
+  nachbestellen: function(x){
+    return getDocs(collection(db, 'bestellungen')).then(function(snap){
+      var schon = false;
+      snap.forEach(function(d){ var v = d.data(); if(!v.bestellt && v.invId === x.id) schon = true; });
+      if(schon) return {schon:true};
+      var daten = { bereich:'nt', bez:String(x.name).slice(0, 200), anzahl:'1', nr:'', preis:null, bem:('Nachbestellung aus dem Bestand: ' + (x.stand || '')).slice(0, 300),
+        lief:'bachmann', liefName:'', datum:todayStr(), lehrer:rbuIch(), vonUid:state.user.uid, bestellt:false, bestelltAm:'', ord:Date.now(), invId:x.id, geliefert:false };
+      var ref = doc(collection(db, 'bestellungen'));
+      return setDoc(ref, daten).then(function(){ daten.id = ref.id; if(bst && bst.rows) bst.rows.push(daten); return {schon:false}; });
+    });
+  }
+};
+/* 📦 Wareneingang: bestellter Posten ins Inventar (Anzahl erhöhen oder neu unter «Wareneingang»). */
+function bstGeliefert(r){
+  if(!r) return;
+  invLaden().then(function(items){
+    var n = bstMenge(r), z = null;
+    if(r.invId) z = items.filter(function(i){ return i.id === r.invId; })[0];
+    if(!z){ var k = invNorm(r.bez); z = items.filter(function(i){ return invNorm(i.name) === k; })[0]; }
+    var text = z ? 'Im Bestand «'+z.name+'» ('+z.stand+') wird die Anzahl von '+z.anz+' auf '+(z.anz + n)+' erhöht.'
+                 : 'Im Bestand wird «'+r.bez+'» ('+n+' ×) neu angelegt, unter «Wareneingang (noch einsortieren)».';
+    uiConfirm('📦 Geliefert – ins Inventar eintragen?', text, 'Eintragen', function(){
+      var schreib = z ? setDoc(doc(db, 'inventar', z.id), invDaten(Object.assign({}, z, {anz:(Number(z.anz) || 0) + n})))
+                      : setDoc(doc(collection(db, 'inventar')), invDaten({stand:'Wareneingang (noch einsortieren)', fach:'neu geliefert', name:r.bez, menge:'', anz:n, bem:r.nr ? 'Bestellnr. ' + r.nr : '', gefahr:'', status:''}));
+      schreib.then(function(){ return updateDoc(doc(db, 'bestellungen', r.id), {geliefert:true}); })
+        .then(function(){ r.geliefert = true; paintBestellungen(); toast('📦 Im Inventar eingetragen.'); })
+        .catch(function(err){ console.error(err); toast('Konnte nicht ins Inventar eingetragen werden.'); });
+    });
+  }).catch(function(err){ console.error(err); toast('Bestand konnte nicht geladen werden.'); });
 }
 // Brücke für den Hallenplaner (Fach Sport, gleiche Origin im iframe): liefert die Namenslisten der Lehrperson –
 // die aktuelle «Wer macht mit?»-Auswahl und jede eigene 👥 Gruppe. Nur Namen, nichts wird gespeichert.
@@ -11560,7 +11621,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 2;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 3;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',
@@ -31470,7 +31531,7 @@ function paintBestellungen(){
        + '<td class="bst-c-preis">'+(zahl !== null ? bstChf(zahl) : '')+'</td>'
        + '<td>'+esc(fmtDueDate(r.datum))+(r.bestellt && r.bestelltAm ? '<div class="bst-bem">bestellt '+esc(fmtDueDate(r.bestelltAm))+'</div>' : '')+'</td>'
        + '<td>'+esc(r.lehrer)+'</td>'
-       + '<td class="bst-c-akt bst-screen">'+(r.bestellt ? '<button class="btn btn-ghost btn-sm" data-neu="'+r.id+'" type="button" title="Nochmals bestellen">🔁</button>' : '')+'<button class="btn btn-ghost btn-sm" data-ed="'+r.id+'" type="button" title="Bearbeiten">✏️</button>'
+       + '<td class="bst-c-akt bst-screen">'+(r.bestellt && !r.geliefert ? '<button class="btn btn-ghost btn-sm" data-gl="'+r.id+'" type="button" title="Geliefert: ins Inventar eintragen">📦</button>' : '')+(r.bestellt ? '<button class="btn btn-ghost btn-sm" data-neu="'+r.id+'" type="button" title="Nochmals bestellen">🔁</button>' : '')+'<button class="btn btn-ghost btn-sm" data-ed="'+r.id+'" type="button" title="Bearbeiten">✏️</button>'
        + '<button class="btn btn-ghost btn-sm" data-del="'+r.id+'" type="button" title="Löschen">🗑</button></td></tr>';
   }
   for(var i = zeilenZahl; i < 13; i++) h += '<tr class="bst-leer"><td class="bst-bez">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>';
@@ -31512,6 +31573,9 @@ function paintBestellungen(){
   document.getElementById('bstDruck2').addEventListener('click', function(){ window.print(); });
   var blatt = document.getElementById('bstBlatt'); if(blatt) blatt.addEventListener('click', function(){ blatt.disabled = true; bstBlattUebernehmen(); });
   var shop = document.getElementById('bstShop'); if(shop) shop.addEventListener('click', function(){ bstZuBachmann(b); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-gl]'), function(btn){
+    btn.addEventListener('click', function(){ bstGeliefert(bst.rows.filter(function(x){ return x.id === btn.getAttribute('data-gl'); })[0]); });
+  });
   Array.prototype.forEach.call(host.querySelectorAll('[data-neu]'), function(btn){
     btn.addEventListener('click', function(){
       var r = bst.rows.filter(function(x){ return x.id === btn.getAttribute('data-neu'); })[0]; if(!r) return;

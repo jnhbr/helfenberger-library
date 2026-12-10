@@ -5,41 +5,49 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Material und Chemikalien</title>
 <!--
-  🧪 Material und Chemikalien (NT, nur Lehrperson) — Helfenberger's Library
-  Bestandesaufnahme Bio-/Chemiezimmer vom 10.12.2026 (daten.json, aus der Excel). Suche, Filter, Gefahrstoff-Liste,
-  Standort-Übersicht, Offenes, Drucken. Kein Firestore: die Daten kommen mit dem Deploy. Mengen laut Jan, nicht gesichert;
-  Gefahrstoff-Hinweise sind Vorschläge aus Allgemeinwissen, kein Ersatz fürs Sicherheitsdatenblatt.
+  🧪 Bestand Bio-/Chemiezimmer (Teil von «Material und Bestellungen») — Helfenberger's Library
+  Der Bestand liegt in der Datenbank (Collection inventar) und wird über window.parent.materialBruecke gelesen und geschrieben
+  (Brücke in index.html, gleiche Origin im iframe). Fehlt die Brücke oder die Datenbank (z. B. Regeln noch nicht publiziert),
+  zeigt die Seite die feste Fassung daten.json (Stand 10.12.2026) nur zum Ansehen.
+  Mengen sind laut Jan und nicht gesichert; Gefahrstoff-Hinweise sind Vorschläge aus Allgemeinwissen, kein Ersatz fürs Sicherheitsdatenblatt.
+  Keine nativen Dialoge (confirm/alert/prompt): eigene Karte zum Bearbeiten.
 -->
 <style>
   :root{
     --bg:#F4F5FA; --surface:#FFFFFF; --surface-2:#EEF0F8; --border:#DDE1EE;
     --text:#1C2033; --muted:#666C87; --acc:#1F7A8C; --acc-soft:#DDF0F4; --warn:#B26A00; --warn-soft:#FFF2CC;
-    --bad:#C0243B; --bad-soft:#FBE3E7; color-scheme: light;
+    --bad:#C0243B; --bad-soft:#FBE3E7; --ok:#1E7A3C; color-scheme: light;
   }
   @media (prefers-color-scheme: dark){
     :root:not([data-theme="light"]){
       --bg:#14161F; --surface:#1C1F2E; --surface-2:#242840; --border:#323752; --text:#EDEEF7; --muted:#A0A5C2;
-      --acc:#5CC4D8; --acc-soft:#16333A; --warn:#F0B34A; --warn-soft:#3A2F14; --bad:#FF7A8C; --bad-soft:#3B1A22; color-scheme: dark;
+      --acc:#5CC4D8; --acc-soft:#16333A; --warn:#F0B34A; --warn-soft:#3A2F14; --bad:#FF7A8C; --bad-soft:#3B1A22; --ok:#6FD58F; color-scheme: dark;
     }
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Calibri,"Segoe UI",system-ui,sans-serif}
-  header{padding:14px 16px 0}
-  h1{margin:0 0 2px;font-size:20px}
+  header{padding:14px 16px 0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  h1{margin:0;font-size:20px}
   .sub{color:var(--muted);font-size:13px}
-  .hinweis{margin:10px 16px 0;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--text);font-size:13px;border:1px solid var(--border)}
+  .hinweis{margin:10px 16px 0;padding:8px 12px;border-radius:10px;background:var(--warn-soft);font-size:13px;border:1px solid var(--border)}
+  .banner{margin:10px 16px 0;padding:10px 12px;border-radius:10px;background:var(--acc-soft);font-size:14px;border:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px 0}
-  nav button{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 12px;border-radius:999px;font:inherit;cursor:pointer}
-  nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  nav button,.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 12px;border-radius:999px;font:inherit;cursor:pointer}
+  nav button.on,.btn.prim{background:var(--acc);border-color:var(--acc);color:#fff}
+  .btn.klein{padding:3px 9px;border-radius:8px;font-size:13px}
+  .btn.gef{color:var(--bad);border-color:var(--bad)}
   main{padding:12px 16px 40px}
   .leiste{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-  .leiste input,.leiste select{padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;min-width:0}
+  .leiste input,.leiste select,.feld input,.feld select{padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;min-width:0}
   .leiste input[type=search]{flex:1 1 220px}
   .zaehler{color:var(--muted);font-size:13px;margin:4px 0 8px}
   table{border-collapse:collapse;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
   th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);vertical-align:top}
   th{background:var(--surface-2);font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);position:sticky;top:0}
   td.n{text-align:right;white-space:nowrap}
+  td.akt{white-space:nowrap;text-align:right}
+  .anz{display:inline-flex;gap:4px;align-items:center}
+  .anz b{min-width:1.6em;text-align:center}
   tr.offen td{background:var(--warn-soft)}
   .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;margin:1px 3px 1px 0;background:var(--surface-2);border:1px solid var(--border)}
   .tag.r{background:var(--bad-soft);color:var(--bad);border-color:transparent;font-weight:600}
@@ -51,21 +59,32 @@
   .gruppe{margin:16px 0 6px;font-size:16px}
   .leer{color:var(--muted);padding:20px 0}
   .tabbtn{border:0;background:none;color:var(--acc);cursor:pointer;font:inherit;padding:0;text-decoration:underline}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1C2033;color:#fff;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
+  #toast.an{opacity:1}
+  #decke{position:fixed;inset:0;background:rgba(10,12,24,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:40}
+  #decke.an{display:flex}
+  #dlg{background:var(--surface);color:var(--text);border-radius:14px;max-width:520px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+  #dlg h2{margin:0 0 10px;font-size:18px}
+  .feld{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}
+  .feld label{font-size:12px;color:var(--muted)}
+  .zeile2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dlgakt{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
   @media (max-width:640px){ th:nth-child(5),td:nth-child(5){display:none} }
   @media print{
     @page{margin:12mm}
     body{background:#fff;color:#000;font-size:11px}
-    nav,.leiste,.hinweis.noprint,.noprint{display:none!important}
+    nav,.leiste,.hinweis.noprint,.noprint,.banner,td.akt,th.akt,.anz button{display:none!important}
     th{position:static}
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>🧪 Material und Chemikalien</h1>
-  <div class="sub" id="stand">Bio-/Chemiezimmer · Bestandesaufnahme</div>
+  <h1>🧪 Bestand Bio-/Chemiezimmer</h1>
+  <div class="sub" id="stand"></div>
 </header>
-<div class="hinweis">Mengen laut Jan, nicht gesichert (auch andere nehmen Material). Gefahrstoff-Hinweise sind ein Vorschlag aus Allgemeinwissen, vor Entscheiden Sicherheitsdatenblatt und kantonale Richtlinien prüfen.</div>
+<div class="hinweis noprint">Mengen laut Jan, nicht gesichert (auch andere nehmen Material). Gefahrstoff-Hinweise sind ein Vorschlag aus Allgemeinwissen, vor Entscheiden Sicherheitsdatenblatt und kantonale Richtlinien prüfen.</div>
+<div id="banner"></div>
 <nav class="noprint" id="tabs">
   <button data-t="suche" class="on">🔎 Suche</button>
   <button data-t="gefahr">⚠️ Gefahrstoffe</button>
@@ -74,12 +93,19 @@
   <button id="drucken" style="margin-left:auto">🖨️ Drucken</button>
 </nav>
 <main id="inhalt"><div class="leer">Lade …</div></main>
+<div id="decke"><div id="dlg" role="dialog" aria-modal="true"></div></div>
+<div id="toast"></div>
+<datalist id="standListe"></datalist>
 <script>
 (function(){
   'use strict';
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function norm(s){ return String(s || '').toLowerCase().replace(/ä/g,'a').replace(/ö/g,'o').replace(/ü/g,'u').replace(/ß/g,'ss'); }
   var DATA = [], tab = 'suche', filt = {q:'', stand:'', kat:'', status:''};
+  var bruecke = null, EDIT = false, nurAnsicht = '';
+  try{ if(window.parent && window.parent !== window && window.parent.materialBruecke) bruecke = window.parent.materialBruecke; }catch(e){ bruecke = null; }
+  var tt = null;
+  function toast(t){ var e = document.getElementById('toast'); e.textContent = t; e.classList.add('an'); clearTimeout(tt); tt = setTimeout(function(){ e.classList.remove('an'); }, 2600); }
 
   // Gefahrstoff-Kategorien aus dem Hinweistext
   var KATS = [
@@ -95,6 +121,8 @@
   ];
   function kats(z){ var out = []; KATS.forEach(function(k){ if(k[1].test(z.gefahr || '')) out.push(k[0]); }); return out; }
   function rot(z){ return /krebs|sehr giftig|wasserreaktiv|extrem|pyrotech|brandgef/i.test(z.gefahr || ''); }
+  function key(z){ return z.id || ('n' + z.nr); }
+  function byKey(k){ return DATA.filter(function(z){ return key(z) === k; })[0]; }
 
   function filtern(){
     var q = norm(filt.q).split(/\s+/).filter(Boolean);
@@ -110,18 +138,22 @@
   }
   function zeile(z){
     var g = z.gefahr ? '<span class="tag '+(rot(z)?'r':'w')+'">'+esc(z.gefahr)+'</span>' : '';
+    var k = esc(key(z));
+    var anz = EDIT ? '<span class="anz"><button class="btn klein" data-a="minus" data-k="'+k+'" title="Eine Einheit weniger">−</button><b>'+esc(z.anz)+'</b><button class="btn klein" data-a="plus" data-k="'+k+'" title="Eine Einheit mehr">＋</button></span>' : esc(z.anz);
+    var akt = EDIT ? '<td class="akt"><button class="btn klein" data-a="best" data-k="'+k+'" title="Auf die Bestellliste setzen">🛒</button> <button class="btn klein" data-a="edit" data-k="'+k+'" title="Bearbeiten">✏️</button></td>' : '';
     return '<tr'+(z.status?' class="offen"':'')+'><td><b>'+esc(z.name)+'</b>'+(z.bem?'<div class="ort">'+esc(z.bem)+'</div>':'')+'</td>'
-      + '<td class="n">'+esc(z.menge)+'</td><td class="n">'+esc(z.anz)+'</td>'
+      + '<td class="n">'+esc(z.menge)+'</td><td class="n">'+anz+'</td>'
       + '<td><div>'+esc(z.stand)+'</div><div class="ort">'+esc(z.fach)+'</div></td>'
-      + '<td>'+g+(z.status?'<span class="tag">'+esc(z.status)+'</span>':'')+'</td></tr>';
+      + '<td>'+g+(z.status?'<span class="tag">'+esc(z.status)+'</span>':'')+'</td>'+akt+'</tr>';
   }
   function tabelle(rows){
     if(!rows.length) return '<div class="leer">Nichts gefunden.</div>';
-    return '<table><thead><tr><th>Gegenstand</th><th>Menge</th><th>Anz.</th><th>Wo</th><th>Hinweis</th></tr></thead><tbody>'
+    return '<table><thead><tr><th>Gegenstand</th><th>Menge</th><th>Anz.</th><th>Wo</th><th>Hinweis</th>'+(EDIT?'<th class="akt"></th>':'')+'</tr></thead><tbody>'
       + rows.map(zeile).join('') + '</tbody></table>';
   }
+  function standNamen(){ var s = {}; DATA.forEach(function(z){ s[z.stand] = (s[z.stand] || 0) + 1; }); return s; }
   function standOptionen(){
-    var s = {}; DATA.forEach(function(z){ s[z.stand] = (s[z.stand] || 0) + 1; });
+    var s = standNamen();
     return '<option value="">Alle Standorte</option>' + Object.keys(s).map(function(k){ return '<option value="'+esc(k)+'"'+(filt.stand===k?' selected':'')+'>'+esc(k)+' ('+s[k]+')</option>'; }).join('');
   }
   function katOptionen(){
@@ -133,7 +165,8 @@
     var rows = filtern();
     var h = '<div class="leiste"><input type="search" id="q" placeholder="Suchen: Thermit, Kupfer, Becherglas …" value="'+esc(filt.q)+'" autocomplete="off">'
       + '<select id="fs">'+standOptionen()+'</select><select id="fk">'+katOptionen()+'</select>'
-      + '<select id="fst"><option value="">Alle</option><option value="_offen"'+(filt.status==='_offen'?' selected':'')+'>Nur Offenes</option></select></div>'
+      + '<select id="fst"><option value="">Alle</option><option value="_offen"'+(filt.status==='_offen'?' selected':'')+'>Nur Offenes</option></select>'
+      + (EDIT ? '<button class="btn prim" data-a="neu" type="button">＋ Neuer Eintrag</button>' : '') + '</div>'
       + '<div class="zaehler">'+rows.length+' von '+DATA.length+' Einträgen</div>'
       + '<div id="liste">'+tabelle(rows.slice(0, 400))+'</div>' + (rows.length > 400 ? '<div class="zaehler">Nur die ersten 400 angezeigt, bitte Suche eingrenzen.</div>' : '');
     document.getElementById('inhalt').innerHTML = h;
@@ -144,7 +177,7 @@
     document.getElementById('fst').addEventListener('change', function(e){ filt.status = e.target.value; renderSuche(); });
   }
 
-  // Warnungen pro Fach: Oxidationsmittel neben Brennbarem, Cyanid/Sulfid neben Säuren, Quecksilber
+  // Warnungen pro Fach: Oxidationsmittel neben Brennbarem, Cyanid/Sulfid neben Säuren
   function warnungen(){
     var gr = {}, w = [];
     DATA.forEach(function(z){ var k = z.stand+'\u0001'+z.fach; (gr[k] = gr[k] || []).push(z); });
@@ -183,12 +216,11 @@
       + (o.gef ? ' · <b>'+o.gef+' mit Gefahrstoff-Hinweis</b>' : '') + (o.offen ? ' · '+o.offen+' offen' : '') + '</div>'
       + '<button class="tabbtn noprint" data-stand="'+esc(k)+'">Inhalt anzeigen</button></div>'; }).join('');
     document.getElementById('inhalt').innerHTML = h;
-    Array.prototype.forEach.call(document.querySelectorAll('[data-stand]'), function(b){ b.addEventListener('click', function(){ filt = {q:'', stand:b.getAttribute('data-stand'), kat:'', status:''}; setTab('suche'); }); });
   }
 
   function renderOffen(){
     var rows = DATA.filter(function(z){ return z.status; });
-    document.getElementById('inhalt').innerHTML = '<div class="zaehler">'+rows.length+' Einträge mit Status «Foto», «Menge offen» oder «Zahl prüfen»</div>' + tabelle(rows);
+    document.getElementById('inhalt').innerHTML = '<div class="zaehler">'+rows.length+' Einträge mit Status</div>' + tabelle(rows);
   }
 
   function setTab(t){
@@ -196,15 +228,104 @@
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button[data-t]'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
     ({suche:renderSuche, gefahr:renderGefahr, orte:renderOrte, offen:renderOffen})[t]();
   }
+  function neuZeichnen(){
+    var sl = document.getElementById('standListe'), s = standNamen();
+    sl.innerHTML = Object.keys(s).map(function(k){ return '<option value="'+esc(k)+'">'; }).join('');
+    setTab(tab);
+  }
+
+  // ----- Bearbeiten (eigene Karte statt nativer Dialoge) -----
+  function dlgZu(){ document.getElementById('decke').classList.remove('an'); document.getElementById('dlg').innerHTML = ''; }
+  function dlgAuf(z){
+    var neu = !z, d = z || {stand:filt.stand || '', fach:'', name:'', menge:'', anz:1, bem:'', gefahr:'', status:''};
+    var loeschenArmed = false;
+    document.getElementById('dlg').innerHTML = '<h2>'+(neu ? '＋ Neuer Eintrag' : '✏️ Eintrag bearbeiten')+'</h2>'
+      + '<div class="feld"><label for="e_name">Gegenstand</label><input id="e_name" maxlength="200" value="'+esc(d.name)+'"></div>'
+      + '<div class="zeile2"><div class="feld"><label for="e_anz">Anzahl (Gebinde/Stück)</label><input id="e_anz" type="number" min="0" step="1" value="'+esc(d.anz)+'"></div>'
+      + '<div class="feld"><label for="e_menge">Menge je Gebinde</label><input id="e_menge" maxlength="60" value="'+esc(d.menge)+'" placeholder="z. B. 500 g"></div></div>'
+      + '<div class="feld"><label for="e_stand">Standort</label><input id="e_stand" list="standListe" maxlength="120" value="'+esc(d.stand)+'"></div>'
+      + '<div class="feld"><label for="e_fach">Fach / Bereich</label><input id="e_fach" maxlength="120" value="'+esc(d.fach)+'"></div>'
+      + '<div class="feld"><label for="e_gefahr">Gefahrstoff-Hinweis</label><input id="e_gefahr" maxlength="200" value="'+esc(d.gefahr)+'" placeholder="z. B. ätzend, entzündlich"></div>'
+      + '<div class="feld"><label for="e_bem">Bemerkung</label><input id="e_bem" maxlength="300" value="'+esc(d.bem)+'"></div>'
+      + '<div class="feld"><label for="e_status">Markierung</label><select id="e_status"><option value="">keine</option><option value="Foto"'+(d.status==='Foto'?' selected':'')+'>🟡 Foto / unklar</option><option value="Zahl prüfen"'+(d.status==='Zahl prüfen'?' selected':'')+'>🟡 Zahl prüfen</option></select></div>'
+      + '<div class="dlgakt">'+(neu ? '' : '<button class="btn gef" id="e_del" type="button">🗑 Löschen</button>')+'<button class="btn" id="e_zu" type="button">Abbrechen</button><button class="btn prim" id="e_ok" type="button">Speichern</button></div>';
+    document.getElementById('decke').classList.add('an');
+    document.getElementById('e_name').focus();
+    document.getElementById('e_zu').addEventListener('click', dlgZu);
+    document.getElementById('e_ok').addEventListener('click', function(){
+      var n = {stand:document.getElementById('e_stand').value.trim(), fach:document.getElementById('e_fach').value.trim(), name:document.getElementById('e_name').value.trim(),
+        menge:document.getElementById('e_menge').value.trim(), anz:Math.max(0, parseInt(document.getElementById('e_anz').value, 10) || 0), bem:document.getElementById('e_bem').value.trim(),
+        gefahr:document.getElementById('e_gefahr').value.trim(), status:document.getElementById('e_status').value, ord:d.ord};
+      if(!n.name || !n.stand){ toast('Gegenstand und Standort fehlen.'); return; }
+      var job = neu ? bruecke.neu(n) : bruecke.speichern(z.id, n);
+      job.then(function(sp){
+        if(neu) DATA.push(sp); else { var i = DATA.indexOf(z); if(i >= 0) DATA[i] = sp; }
+        dlgZu(); neuZeichnen(); toast('Gespeichert.');
+      }).catch(function(err){ console.error(err); toast('Konnte nicht gespeichert werden.'); });
+    });
+    var del = document.getElementById('e_del');
+    if(del) del.addEventListener('click', function(){
+      if(!loeschenArmed){ loeschenArmed = true; del.textContent = 'Wirklich löschen?'; return; }
+      bruecke.loeschen(z.id).then(function(){ DATA.splice(DATA.indexOf(z), 1); dlgZu(); neuZeichnen(); toast('Gelöscht.'); })
+        .catch(function(err){ console.error(err); toast('Konnte nicht gelöscht werden.'); });
+    });
+  }
+  document.getElementById('decke').addEventListener('mousedown', function(e){ if(e.target.id === 'decke') dlgZu(); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') dlgZu(); });
+
+  function anzAendern(z, d){
+    var neuAnz = Math.max(0, (Number(z.anz) || 0) + d);
+    if(neuAnz === z.anz) return;
+    var alt = z.anz; z.anz = neuAnz; neuZeichnen();
+    bruecke.speichern(z.id, z).then(function(sp){ Object.assign(z, sp); })
+      .catch(function(err){ console.error(err); z.anz = alt; neuZeichnen(); toast('Konnte nicht gespeichert werden.'); });
+  }
+
+  document.getElementById('inhalt').addEventListener('click', function(e){
+    var st = e.target.closest('[data-stand]');
+    if(st){ filt = {q:'', stand:st.getAttribute('data-stand'), kat:'', status:''}; setTab('suche'); return; }
+    var b = e.target.closest('[data-a]'); if(!b || !EDIT) return;
+    var a = b.getAttribute('data-a'), z = byKey(b.getAttribute('data-k'));
+    if(a === 'neu') dlgAuf(null);
+    else if(a === 'edit' && z) dlgAuf(z);
+    else if(a === 'plus' && z) anzAendern(z, 1);
+    else if(a === 'minus' && z) anzAendern(z, -1);
+    else if(a === 'best' && z){
+      bruecke.nachbestellen(z).then(function(r){ toast(r && r.schon ? 'Steht schon auf der Bestellliste.' : '🛒 Auf die Bestellliste gesetzt.'); })
+        .catch(function(err){ console.error(err); toast('Konnte nicht eingetragen werden.'); });
+    }
+  });
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button[data-t]'), function(b){ b.addEventListener('click', function(){ setTab(b.getAttribute('data-t')); }); });
   document.getElementById('drucken').addEventListener('click', function(){ window.print(); });
 
-  fetch('daten.json' + (location.search || '')).then(function(r){ return r.json(); }).then(function(d){
-    DATA = d.zeilen || [];
-    document.getElementById('stand').textContent = 'Bio-/Chemiezimmer · Stand '+String(d.stand||'').split('-').reverse().join('.')+' · '+DATA.length+' Einträge';
+  function bannerSetzen(html){ document.getElementById('banner').innerHTML = html ? '<div class="banner noprint">'+html+'</div>' : ''; }
+  function statisch(grund){
+    return fetch('daten.json' + (location.search || '')).then(function(r){ return r.json(); }).then(function(d){ return {zeilen:d.zeilen || [], stand:d.stand, grund:grund}; });
+  }
+  function start(){
     var q = /[?&]q=([^&]*)/.exec(location.search); if(q) filt.q = decodeURIComponent(q[1]);
-    setTab('suche');
-  }).catch(function(){ document.getElementById('inhalt').innerHTML = '<div class="leer">Daten konnten nicht geladen werden.</div>'; });
+    var laden = bruecke ? bruecke.laden().then(function(l){ return {db:l}; }).catch(function(err){ console.error(err); return {fehler:true}; }) : Promise.resolve({keine:true});
+    laden.then(function(r){
+      if(r.db && r.db.length){
+        DATA = r.db.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); EDIT = true;
+        document.getElementById('stand').textContent = 'Live-Bestand · '+DATA.length+' Einträge · jede Lehrperson kann ändern';
+        bannerSetzen(''); neuZeichnen(); return;
+      }
+      return statisch().then(function(d){
+        DATA = d.zeilen; document.getElementById('stand').textContent = 'Stand '+String(d.stand||'').split('-').reverse().join('.')+' · '+DATA.length+' Einträge · nur Ansicht';
+        if(r.db && !r.db.length){
+          bannerSetzen('Der Bestand ist noch nicht in der Datenbank. <button class="btn prim" id="imp" type="button">📥 '+DATA.length+' Einträge einlesen</button> <span class="sub">(einmalig, danach kann jede Lehrperson Bestand ändern, nachbestellen und Lieferungen eintragen)</span>');
+          document.getElementById('imp').addEventListener('click', function(){
+            var bt = document.getElementById('imp'); bt.disabled = true; bt.textContent = 'Lese ein …';
+            bruecke.importieren(DATA).then(function(){ toast('Bestand eingelesen.'); start(); })
+              .catch(function(err){ console.error(err); toast('Einlesen hat nicht geklappt.'); bt.disabled = false; bt.textContent = 'Nochmals versuchen'; });
+          });
+        } else if(r.fehler){ bannerSetzen('Die Datenbank liess sich nicht lesen. Hier siehst du die feste Fassung vom 10.12.2026 (nur Ansicht).'); }
+        neuZeichnen();
+      });
+    }).catch(function(){ document.getElementById('inhalt').innerHTML = '<div class="leer">Daten konnten nicht geladen werden.</div>'; });
+  }
+  start();
 })();
 </script>
 </body>
