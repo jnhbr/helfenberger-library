@@ -3,8 +3,8 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
-  {id:'2026-12-10-bestellung-werken', datum:'2026-12-10', fuer:'lehrer', text:'🛒 In den Bestellungen sind Textiles Werken und Holz-/Metallwerken jetzt eine gemeinsame Kachel «Werken». Beim Eintragen wählst du Textil oder Holz/Metall, alte Posten sind alle noch da.'},
-  {id:'2026-12-10-material-chemie', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Neu im Fach NT: «Material und Chemikalien». Der ganze Bestand von Bio- und Chemiezimmer ist durchsuchbar, mit Standort, Gefahrstoff-Hinweisen und Warnungen bei gemeinsamer Lagerung.'},
+  {id:'2026-12-10-material-bestellungen', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Im Klassenzimmer unter «Organisation» gibt es jetzt «Material und Bestellungen»: die Bestellliste und daneben der Bestand von Bio- und Chemiezimmer. Die Bereiche Textiles und Holz-/Metallwerken sind weg.'},
+  {id:'2026-12-10-material-chemie', datum:'2026-12-10', fuer:'lehrer', text:'🧪 Neu im Klassenzimmer unter «Organisation»: «Material und Bestellungen». Der ganze Bestand von Bio- und Chemiezimmer ist durchsuchbar, mit Standort, Gefahrstoff-Hinweisen und Warnungen bei gemeinsamer Lagerung.'},
   {id:'2026-12-08-seiten-flaechen', datum:'2026-12-08', fuer:'alle', text:'📌 Auch Kalender, Stundenplan, Lernstand und Tools haben jetzt eigene Hintergründe. In einer Übung bleibt der Tisch deines Fachs liegen, und in den Ferien sieht die Startseite nach Ferien aus. 🕶️'},
   {id:'2026-12-08-alle-fach-flaechen', datum:'2026-12-08', fuer:'alle', text:'🎨 Jetzt hat jedes Fach seinen eigenen Hintergrund – vom Rasen im Fussball über die Bühne in der Band bis zum Zeichenbrett im GTZ.'},
   {id:'2026-12-08-start-jahreszeiten', datum:'2026-12-08', fuer:'alle', text:'🍊 Die Startseite liegt jetzt auf einem Holztisch, der sich mit der Jahreszeit ändert – im Winter mit Mandarinen und Zimtstern.'},
