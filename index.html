@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=a7c7b2f766" defer></script>
+<script src="app/neuigkeiten.js?v=aa552de280" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1923,13 +1923,13 @@ var BD_RAEUME = {
 };
 /* [id, Raum, x, y, Breite, Höhe, Beschriftung, Muster Standort, Muster Fach (oder null)]; Plan in der Ausrichtung deiner Skizze: Süd (Fenster) links, West unten */
 var BD_ZONEN = [
-  ['n1','vz',535,0,40,120,'1',/Schrank 1 und 2/,/^Schrank 1/], ['n2','vz',495,0,40,120,'2',/Schrank 1 und 2/,/^Schrank 2/],
+  ['n1','vz',535,0,40,120,'1',/Schrank 1 \(/,null], ['n2','vz',495,0,40,120,'2',/Schrank 2 \(/,null],
   ['n3','vz',415,0,80,120,'3',/Schrank 3 \(/,null], ['n4','vz',335,0,80,120,'4',/Vorbereitungszimmer: Schrank 4/,null], ['n5','vz',255,0,80,120,'5',/Vorbereitungszimmer: Schrank 5/,null],
-  ['az','vz',590,0,70,70,'Gasflaschen',/Abzug und Gas/,null],
+  ['az','vz',590,0,70,70,'Gasflaschen',/Gasflaschen/,null],
   ['n8','vz',665,80,45,100,'8',/^__keine__/,null], ['n7','vz',665,185,45,110,'7',/Kühlschrank/,null],
-  ['lb','vz',150,265,430,55,'Lehrerbereich (Tisch)',/Lehrerbereich/,null],
-  ['n9','vz',150,335,105,60,'9',/Schränke 9–12/,/^Schrank 9/], ['n10','vz',255,335,105,60,'10',/Schränke 9–12/,/^Schrank 10/],
-  ['n11','vz',360,335,110,60,'11',/Schränke 9–12/,/^Schrank 11/], ['n12','vz',470,335,110,60,'12',/Schränke 9–12/,/^Schrank 12/],
+  ['lb','vz',150,265,430,55,'Lehrerbereich (Tisch)',/Arbeitstisch/,null],
+  ['n9','vz',150,335,105,60,'9',/Schrank 9 \(/,null], ['n10','vz',255,335,105,60,'10',/Schrank 10 \(/,null],
+  ['n11','vz',360,335,110,60,'11',/Schrank 11 \(/,null], ['n12','vz',470,335,110,60,'12',/Schrank 12 \(/,null],
   ['A','cz',0,870,47,45,'A',/Schrank A/,null], ['B','cz',47,870,94,45,'B',/Schrank B/,null], ['C','cz',141,870,95,45,'C',/Schrank C/,null], ['D','cz',236,870,95,45,'D',/Schrank D/,null],
   ['E','cz',331,870,95,45,'E',/Schrank E/,null], ['F','cz',426,870,95,45,'F',/Schrank F/,null], ['G','cz',521,870,95,45,'G',/Schrank G/,null], ['H','cz',616,870,94,45,'H',/Schrank H/,null],
   ['fb','cz',8,40,40,780,'Fensterfront und Pult',/Fensterfront Süd/,null],
@@ -2075,7 +2075,7 @@ function bdEnsure(host, fertig){
   invLaden().then(function(items){
     if(items.length){
       bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true;
-      var alte = items.filter(function(x){ return /^[ik]\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
+      var alte = items.filter(function(x){ return /^[ikm]\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
       if(alte.length) return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.neuerStand = { rows:j.zeilen, alte:alte }; });
       return;
     }
@@ -2242,7 +2242,7 @@ window.materialBruecke = {
     for(i = 0; i < rows.length; i += 400){
       (function(teil){
         var b = writeBatch();
-        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'm' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
+        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'n' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
         jobs.push(b.commit());
       })(rows.slice(i, i + 400));
     }
@@ -11945,7 +11945,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 11;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 12;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',
