@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=c0e560c8bf">
+<link rel="stylesheet" href="app/stil.css?v=453e6d4916">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=1ec5ebf77f" defer></script>
+<script src="app/neuigkeiten.js?v=a7c7b2f766" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -1918,57 +1918,78 @@ function bdCodes(g){
 function bdSonst(g){ return /blaus|h2s|unbekannt|peroxid/i.test(g || ''); }
 /* 🗺️ Raumplan (Schemaskizze, nicht massstäblich): Vorbereitungszimmer und Chemiezimmer mit den Schränken. Zone = Standort aus dem Bestand. */
 var BD_RAEUME = {
-  vz:{ name:'Vorbereitungszimmer', w:340, h:760, tuer:[[220,720,100,6]], fenster:[[110,16,120,5]] },
-  cz:{ name:'Chemiezimmer', w:900, h:700, tuer:[[826,300,6,90]], fenster:[[100,16,640,5]] }
+  vz:{ name:'Vorbereitungszimmer', w:700, h:400, fs:22, tuer:[['v', 595, 400, 36]], waende:[['top','Ost'],['left','Süd'],['bottom','(Chemiezimmer)']] },
+  cz:{ name:'Chemiezimmer', w:710, h:915, fs:20, tuer:[['n', 710, 225, 70], ['v', 595, 0, 36]], fenster:[[0, 40, 8, 835, 'Fensterfront Süd']], waende:[['right','Nord'],['bottom','West']] }
 };
-/* [id, raum, x, y, breite, höhe, Beschriftung, Muster für den Standort] */
+/* [id, Raum, x, y, Breite, Höhe, Beschriftung, Muster Standort, Muster Fach (oder null)]; Plan in der Ausrichtung deiner Skizze: Süd (Fenster) links, West unten */
 var BD_ZONEN = [
-  ['s4','vz',20,520,60,100,'Schrank 4',/^Schrank 4/], ['s3','vz',20,420,60,100,'Schrank 3',/^Schrank 3/], ['s2','vz',20,320,60,100,'Schrank 2',/^Schrank 2/],
-  ['gs','vz',20,200,60,120,'Gefahrstoffschrank',/^Gefahrstoffschrank/], ['az','vz',20,80,60,120,'Abzug, Gasflaschen',/^Abzug und Gas/],
-  ['lv','vz',260,200,60,500,'Lehrervorbereitung',/Lehrervorbereitung/], ['kg','vz',260,100,60,100,'Kühlschrank, Gefrierer',/Kühlschrank/],
-  ['rg','vz',200,60,60,40,'Regal',/^Regal rechts/], ['wg','vz',130,600,60,60,'Wagen',/^Wagen/],
-  ['gl1','cz',100,22,120,50,'Glasschrank 1',/Glasschrank 1/], ['gl2','cz',220,22,120,50,'Glasschrank 2',/Glasschrank 2/], ['fb','cz',400,22,380,50,'Fensterbank und Pult',/Fensterbank und Pult/],
-  ['mik','cz',22,90,50,100,'Mikroskopie',/ganz links \(Mikro/], ['sta','cz',22,190,50,100,'Stativ, Porzellan',/Stativschrank/], ['ele','cz',22,290,50,100,'Elektro, Schlauch',/Elektro-, Schlauch/],
-  ['lup','cz',100,628,120,50,'Lupen-Schrank',/Lupen-Schrank/], ['bio','cz',220,628,120,50,'Biologie (Binokulare)',/Biologie-Schrank/],
-  ['lt','cz',828,160,50,130,'links der Tür',/Schränke links der Tür/], ['rt','cz',828,400,50,160,'rechts der Tür',/Seitenschränke rechts/],
-  ['tis','cz',150,200,600,360,'12 Schülertische (24 Plätze)',/^Schülerplätze/]
+  ['n1','vz',495,0,80,120,'1',/Schrank 1 und 2/,/^Schrank 1/], ['n2','vz',415,0,80,120,'2',/Schrank 1 und 2/,/^Schrank 2/],
+  ['n3','vz',335,0,80,120,'3',/Schrank 3 \(/,null], ['n4','vz',255,0,80,120,'4',/Vorbereitungszimmer: Schrank 4/,null], ['n5','vz',175,0,80,120,'5',/Vorbereitungszimmer: Schrank 5/,null],
+  ['az','vz',590,0,70,70,'Abzug',/Abzug und Gas/,null],
+  ['n8','vz',655,140,45,120,'8',/^__keine__/,null], ['n7','vz',655,270,45,125,'7',/Kühlschrank/,null],
+  ['lb','vz',150,265,430,55,'Lehrerbereich (Tisch)',/Lehrerbereich/,null],
+  ['n9','vz',150,335,105,60,'9',/Schränke 9–12/,/^Schrank 9/], ['n10','vz',255,335,105,60,'10',/Schränke 9–12/,/^Schrank 10/],
+  ['n11','vz',360,335,110,60,'11',/Schränke 9–12/,/^Schrank 11/], ['n12','vz',470,335,110,60,'12',/Schränke 9–12/,/^Schrank 12/],
+  ['A','cz',0,870,47,45,'A',/Schrank A/,null], ['B','cz',47,870,94,45,'B',/Schrank B/,null], ['C','cz',141,870,95,45,'C',/Schrank C/,null], ['D','cz',236,870,95,45,'D',/Schrank D/,null],
+  ['E','cz',331,870,95,45,'E',/Schrank E/,null], ['F','cz',426,870,95,45,'F',/Schrank F/,null], ['G','cz',521,870,95,45,'G',/Schrank G/,null], ['H','cz',616,870,94,45,'H',/Schrank H/,null],
+  ['fb','cz',8,40,40,835,'Fensterfront und Pult',/Fensterfront Süd/,null],
+  ['tis','cz',90,330,480,450,'12 Schülertische (24 Plätze)',/^Schülerplätze/,null]
 ];
-function bdZoneVon(stand){
-  for(var i = 0; i < BD_ZONEN.length; i++) if(BD_ZONEN[i][7].test(stand || '')) return BD_ZONEN[i];
+(function(){
+  'Q P O N M L K J I'.split(' ').forEach(function(c, i){ BD_ZONEN.push([c, 'cz', 665, 295 + i * 39, 45, 39, c, /Schränke I–Q/, null, 'iq']); });
+  'U T S R'.split(' ').forEach(function(c, i){ BD_ZONEN.push([c, 'cz', 620, 295 + i * 88, 45, 88, c, /Schränke R–U/, null, 'ru']); });
+  'X W V'.split(' ').forEach(function(c, i){ BD_ZONEN.push([c, 'cz', 665, 50 + i * 45, 45, 45, c, /Schränke V–X/, null, 'vx']); });
+})();
+function bdZoneVon(stand, fach){
+  for(var i = 0; i < BD_ZONEN.length; i++){
+    var z = BD_ZONEN[i];
+    if(z[7].test(stand || '') && (!z[8] || z[8].test(fach || ''))) return z;
+  }
   return null;
 }
 function bdPlanRaum(r, hell){
-  var R = BD_RAEUME[r], fs = r === 'vz' ? 9 : 12;
-  var s = '<svg class="bd-plan" viewBox="0 0 '+R.w+' '+R.h+'" role="img" aria-label="Plan '+esc(R.name)+'"><rect x="10" y="10" width="'+(R.w - 20)+'" height="'+(R.h - 20)+'" fill="none" stroke="currentColor" stroke-width="5"/>';
-  R.fenster.forEach(function(f){ s += '<rect x="'+f[0]+'" y="'+f[1]+'" width="'+f[2]+'" height="'+f[3]+'" fill="#7FB8E6"/><text x="'+(f[0] + f[2] / 2)+'" y="'+(f[1] - 3)+'" text-anchor="middle" font-size="'+(fs - 2)+'" fill="currentColor" opacity=".6">Fenster</text>'; });
-  R.tuer.forEach(function(t){ s += '<rect x="'+t[0]+'" y="'+t[1]+'" width="'+t[2]+'" height="'+t[3]+'" fill="var(--surface)" stroke="none"/><text x="'+(t[0] + (t[2] > t[3] ? t[2] / 2 : -4))+'" y="'+(t[1] + (t[2] > t[3] ? -4 : t[3] / 2 + 5))+'" text-anchor="'+(t[2] > t[3] ? 'middle' : 'end')+'" font-size="'+(fs - 2)+'" fill="currentColor" opacity=".7">Tür</text>'; });
+  var R = BD_RAEUME[r], fs = R.fs, pad = 40, W = R.w + pad * 2, H = R.h + pad * 2;
+  var s = '<svg class="bd-plan" viewBox="'+(-pad)+' '+(-pad)+' '+W+' '+H+'" role="img" aria-label="Plan '+esc(R.name)+'"><rect x="0" y="0" width="'+R.w+'" height="'+R.h+'" fill="none" stroke="currentColor" stroke-width="6"/>';
+  (R.fenster || []).forEach(function(f){ s += '<rect x="'+(f[0] - 4)+'" y="'+f[1]+'" width="'+f[2]+'" height="'+f[3]+'" fill="#7FB8E6"/>'; });
+  R.tuer.forEach(function(t){
+    var seitrecht = t[0] === 'n', x = t[1], y = t[2], l = t[3];
+    s += seitrecht ? '<rect x="'+(x - 5)+'" y="'+y+'" width="10" height="'+l+'" fill="var(--surface)"/><text x="'+(x + 12)+'" y="'+(y + l / 2 + 6)+'" font-size="'+(fs - 4)+'" fill="currentColor" opacity=".75">Tür</text>'
+                 : '<rect x="'+x+'" y="'+(y - 5)+'" width="'+l+'" height="10" fill="var(--surface)"/><text x="'+(x + l / 2)+'" y="'+(y + (y ? -10 : 24))+'" text-anchor="middle" font-size="'+(fs - 6)+'" fill="currentColor" opacity=".75">Verb.-Tür</text>';
+  });
+  (R.waende || []).forEach(function(w){
+    var t = w[1], pos = { top:[R.w / 2, -14, 0], bottom:[R.w / 2, R.h + 30, 0], left:[-16, R.h / 2, -90], right:[R.w + 18, R.h / 2, 90] }[w[0]];
+    s += '<text transform="translate('+pos[0]+' '+pos[1]+') rotate('+pos[2]+')" text-anchor="middle" font-size="'+(fs - 4)+'" fill="currentColor" opacity=".6">'+esc(t)+'</text>';
+  });
   BD_ZONEN.forEach(function(z){
     if(z[1] !== r) return;
-    var an = hell === z[0], x = z[2], y = z[3], w = z[4], h = z[5];
+    var an = hell === (z[9] || z[0]), x = z[2], y = z[3], w = z[4], h = z[5], cx = x + w / 2, cy = y + h / 2, ft = z[6].length > 3 ? fs - 4 : fs;
     s += '<g class="bd-zone'+(an ? ' an' : '')+'" data-zone="'+z[0]+'" tabindex="0" role="button" aria-label="'+esc(z[6])+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4"/>';
-    var teile = z[6].split(' '), vertikal = h > w * 1.6, cx = x + w / 2, cy = y + h / 2;
-    if(vertikal) s += '<text transform="translate('+cx+' '+cy+') rotate(-90)" text-anchor="middle" dy="'+(fs / 3)+'" font-size="'+fs+'">'+esc(z[6])+'</text>';
-    else s += '<text x="'+cx+'" y="'+(cy - (teile.length - 1) * fs / 2 + fs / 3)+'" text-anchor="middle" font-size="'+fs+'">'+teile.map(function(t, i){ return '<tspan x="'+cx+'" dy="'+(i ? fs + 1 : 0)+'">'+esc(t)+'</tspan>'; }).join('')+'</text>';
-    if(an) s += '<text x="'+cx+'" y="'+(y - 6)+'" text-anchor="middle" font-size="'+(fs + 10)+'">📍</text>';
+    if(z[6].length > 3 && h > w * 1.4) s += '<text transform="translate('+cx+' '+cy+') rotate(-90)" text-anchor="middle" dy="'+(ft / 3)+'" font-size="'+ft+'">'+esc(z[6])+'</text>';
+    else s += '<text x="'+cx+'" y="'+(cy + ft / 3)+'" text-anchor="middle" font-size="'+ft+'">'+esc(z[6])+'</text>';
+    if(an) s += '<text x="'+cx+'" y="'+(y - 6)+'" text-anchor="middle" font-size="'+(fs + 12)+'">📍</text>';
     s += '</g>';
   });
   return s + '</svg>';
 }
 function bdPlanZeigen(z){
-  var zo = z ? bdZoneVon(z.stand) : null, order = zo && zo[1] === 'cz' ? ['cz', 'vz'] : ['vz', 'cz'];
+  var zo = z ? bdZoneVon(z.stand, z.fach) : null, zoId = zo ? (zo[9] || zo[0]) : '', order = zo && zo[1] === 'cz' ? ['cz', 'vz'] : ['vz', 'cz'];
+  var legende = BD_ZONEN.filter(function(q, i, arr){ return (!q[9] || arr.findIndex(function(o){ return o[9] === q[9]; }) === i) && bd.daten && bd.daten.some(function(x){ return q[7].test(x.stand) && (!q[8] || q[8].test(x.fach)); }); });
   var h = '<h3>🗺️ '+(z ? esc(z.name) : 'Raumplan Bio-/Chemiezimmer')+'</h3>';
   if(z) h += '<p class="bd-plan-wo"><b>'+esc(z.stand)+'</b><br>'+esc(z.fach || '')+(zo ? '' : '<br><span class="bst-bem">Dieser Ort ist auf dem Plan nicht eingezeichnet.</span>')+'</p>';
   else h += '<p class="vg-hint">Auf einen Schrank tippen, um nur dessen Inhalt zu sehen.</p>';
-  order.forEach(function(r){ h += '<div class="bd-plan-raum"><div class="bd-plan-t">'+esc(BD_RAEUME[r].name)+'</div>'+bdPlanRaum(r, zo ? zo[0] : '')+'</div>'; });
-  h += '<p class="vg-hint">Schemaskizze, nicht massstäblich. Die Lage der Schränke ist geschätzt.</p><div class="modal-actions"><button class="btn btn-primary btn-sm" id="modalOk" type="button">Schliessen</button></div>';
+  order.forEach(function(r){ h += '<div class="bd-plan-raum"><div class="bd-plan-t">'+esc(BD_RAEUME[r].name)+'</div>'+bdPlanRaum(r, zoId)+'</div>'; });
+  h += '<details class="bd-legende"><summary>Legende: Was ist wo?</summary><div class="bd-legliste">' + order.map(function(r){ return legende.filter(function(q){ return q[1] === r; }).map(function(q){ var st = bd.daten.filter(function(x){ return q[7].test(x.stand) && (!q[8] || q[8].test(x.fach)); })[0]; return '<div><b>'+esc(q[9] ? {iq:'I–Q', ru:'R–U', vx:'V–X'}[q[9]] : q[6])+'</b> '+esc(st ? st.stand.replace(/^[^:]+: /, '') : '')+'</div>'; }).join(''); }).join('') + '</div></details>';
+  h += '<p class="vg-hint">Schemaskizze nach deiner Handskizze, nicht massstäblich: Süd (Fenster) links, West unten.</p><div class="modal-actions"><button class="btn btn-primary btn-sm" id="modalOk" type="button">Schliessen</button></div>';
   openModal(h, 'bd-plan-modal');
   document.getElementById('modalOk').addEventListener('click', closeModal);
   var m = document.querySelector('.bd-plan-modal');
   function waehlen(el){
     var id = el.getAttribute('data-zone'), zz = BD_ZONEN.filter(function(q){ return q[0] === id; })[0], st = null;
-    bd.daten.forEach(function(x){ if(!st && zz[7].test(x.stand)) st = x.stand; });
+    var anzArt = {chem:0, geraet:0};
+    bd.daten.forEach(function(x){ if(zz[7].test(x.stand) && (!zz[8] || zz[8].test(x.fach))){ if(!st) st = x.stand; anzArt[bdArt(x)]++; } });
     if(!st){ toast('Dort ist nichts erfasst.'); return; }
-    bd.stand = st; bd.q = ''; bd.nur = ''; closeModal(); var ziel = (BD_ZONEN.filter(function(q){ return q[0] === id; })[0] || [])[0]; if(bst.ansicht !== 'bestand' && bst.ansicht !== 'geraete'){ bst.ansicht = 'bestand'; renderBestellungen(); } else bdRender();
+    bd.stand = st; bd.q = ''; bd.nur = ''; closeModal();
+    bst.ansicht = anzArt.geraet > anzArt.chem ? 'geraete' : 'bestand'; renderBestellungen();
   }
   m.addEventListener('click', function(e){ var g = e.target.closest('[data-zone]'); if(g) waehlen(g); });
   m.addEventListener('keydown', function(e){ var g = e.target.closest && e.target.closest('[data-zone]'); if(g && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); waehlen(g); } });
@@ -2028,7 +2049,7 @@ function bdEnsure(host, fertig){
   invLaden().then(function(items){
     if(items.length){
       bd.daten = items.sort(function(a, b){ return (a.ord || 0) - (b.ord || 0); }); bd.edit = true;
-      var alte = items.filter(function(x){ return /^i\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
+      var alte = items.filter(function(x){ return /^[ik]\d{4}$/.test(x.id); }).map(function(x){ return x.id; });
       if(alte.length) return fetch('material/daten.json').then(function(r){ return r.json(); }).then(function(j){ bd.neuerStand = { rows:j.zeilen, alte:alte }; });
       return;
     }
@@ -2040,6 +2061,7 @@ function bdEnsure(host, fertig){
 function bdRender(){
   var host = document.getElementById('bstBody'); if(!host) return;
   if(!bd.daten){ bdEnsure(host, bdRender); return; }
+  if(bd.stand && !bdArtDaten().some(function(x){ return x.stand === bd.stand; })) bd.stand = '';
   var rows = bdFilter(), h = '';
   if(bd.statisch || bd.fehler){
     h += '<div class="bst-karte bst-screen bd-hinweis">'+(bd.fehler ? 'Die Datenbank liess sich nicht lesen, gezeigt wird die feste Fassung vom 10.12.2026 (nur Ansicht).'
@@ -2194,7 +2216,7 @@ window.materialBruecke = {
     for(i = 0; i < rows.length; i += 400){
       (function(teil){
         var b = writeBatch();
-        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'k' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
+        teil.forEach(function(x){ b.set(doc(db, 'inventar', 'm' + String(x.nr).padStart(4, '0')), invDaten(Object.assign({}, x, {ord:x.nr}))); });
         jobs.push(b.commit());
       })(rows.slice(i, i + 400));
     }
@@ -11897,7 +11919,7 @@ function hallenplanerVirtuell(subject){
 /* 🧪 MATERIAL UND CHEMIKALIEN – Werkzeug in den Fächern Chemie und Biologie (nur Lehrperson): statische Seite material/ im Link-Viewer (iframe src).
    Bestandesaufnahme Bio-/Chemiezimmer (material/daten.json, Stand 10.12.2026): Suche, Filter, Gefahrstoff-Liste, Standorte, Offenes, Drucken.
    Kein Firestore: Daten kommen mit dem Deploy. */
-var MATERIAL_VERSION = 7;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
+var MATERIAL_VERSION = 8;   // nach jeder Änderung an material/ erhöhen (Browser-Cache)
 function materialVirtuell(subject){
   return [];  /* Kachel liegt seit 10.12.2026 im Klassenzimmer unter «Material» (Tool 'bestellungen'; seit 10.12. im Bereich Organisation). */
   return [{id:'material-chemie-'+subject, subject:subject, folderId:null, order:-2000, virtual:true, werkzeug:true, routeName:'bestellungen', linkLabel:'Werkzeug',

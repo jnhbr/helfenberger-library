@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-10-material-plan2', datum:'2026-12-10', fuer:'lehrer', text:'🗺️ Der Raumplan im Bestand folgt jetzt der Handskizze: Schränke 1–12 im Vorbereitungszimmer, A–X im Chemiezimmer. Im Bestand oben «Neuen Stand übernehmen» drücken, damit die neuen Schrank-Namen gelten.'},
   {id:'2026-12-10-material-stand2', datum:'2026-12-10', fuer:'lehrer', text:'🔬 Material und Bestellungen: Geräte & Material sind jetzt gefüllt (aufgeteilt, mit neuen Funden von den Fotos). Im Bestand erscheint oben «Neuen Stand übernehmen».'},
   {id:'2026-12-10-material-geraete', datum:'2026-12-10', fuer:'lehrer', text:'🔬 Neu in «Material und Bestellungen»: der Reiter «Geräte & Material» (Glas, Stative, Mikroskope, Bastelmaterial …) neben den Chemikalien. Dazu ein Raumplan: «Wo ist das?» zeigt den Schrank, und gefährliche Stoffe sind aufklappbar.'},
   {id:'2026-12-10-material-design', datum:'2026-12-10', fuer:'lehrer', text:'🧪 «Material und Bestellungen» hat ein neues, einheitliches Aussehen (Laborblatt): drei Reiter Bestellliste, Bestand und Gefahrstoffe, mit echten Gefahrensymbolen. Am Handy werden die Einträge zu Karten.'},
