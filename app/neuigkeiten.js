@@ -3,6 +3,8 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-14-tiefgang', datum:'2026-12-14', fuer:'alle', text:'🤿 Neues Spiel «Tiefgang»: Nenne eine Antwort – je seltener, desto tiefer tauchst du. Und 🌍 Stadt Land Fluss spielt ihr jetzt direkt auf dem Laptop, mit automatischer Korrektur.'},
+  {id:'2026-12-14-tiefgang-lp', datum:'2026-12-14', fuer:'lehrer', text:'🎮 Unter Klassenzimmer › Spiele: «Stadt Land Fluss» (Laptops: Rad oder Liste, 0/1/2 Punkte, Unbekanntes prüfst du, Vollbild-Sperre mit 🔓 Entsperren) und neu «Tiefgang» mit Tauchgängen auch auf Englisch, Französisch, Italienisch und Spanisch, Teams und Joker. Neu auch: eine Papiervorlage für Stadt Land Fluss zum Ausdrucken (leer oder ausgefüllt).'},
   {id:'2026-12-14-speichern', datum:'2026-12-14', fuer:'alle', text:'💾 Speichern verbessert: Ein Gerät mit altem Stand überschreibt neuere Einträge nicht mehr. Ohne Internet bleibt deine Arbeit auf dem Gerät und wird später nachgereicht. Erscheint eine Speicher-Warnung, lass die Library kurz mit Internet offen.'},
   {id:'2026-12-10-material-verschieben', datum:'2026-12-10', fuer:'lehrer', text:'Material und Bestellungen: Beim Bearbeiten gibt es jetzt «In anderen Schrank stellen», damit lässt sich ein Eintrag mit einer Auswahl in einen anderen Schrank verschieben.'},
   {id:'2026-12-10-bestellen-lager', datum:'2026-12-10', fuer:'lehrer', text:'🛒 Bestellliste: Steht ein Posten schon im Bestand, fragt die Library vorher «Wir haben das noch im Lager – aufgebraucht?» (ersetzen, zusätzlich bestellen oder nicht nötig).'},

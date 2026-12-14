@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=c75f34fb80">
+<link rel="stylesheet" href="app/stil.css?v=58324d997c">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=c56df9c3fb" defer></script>
+<script src="app/neuigkeiten.js?v=c26af7f3a3" defer></script>
+<script src="app/spiele-daten.js?v=8231aa01df" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -17982,7 +17983,7 @@ var AKT_ICH = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 var AKT_ALT_MS = 150000;
 var akt = { herz:null, fertigNr:0, warten:null };
 // Werkzeuge (Kachel-IDs), die eine Bühne öffnen und darum ins eigene Fenster dürfen.
-var AKT_TOOLS = {beamer:1, zufall:1, slf:1, energizer:1, quiz:1, million:1, schaetz:1, umfrage:1, wolke:1, gruppen:1};
+var AKT_TOOLS = {beamer:1, zufall:1, slf:1, tauch:1, energizer:1, quiz:1, million:1, schaetz:1, umfrage:1, wolke:1, gruppen:1};
 var AKT_TYPEN = {quiz:1, million:1, schaetz:1, wolke:1, umfrage:1};
 // Freie Werkzeuge: nur auf diesem Gerät, ohne Schülergeräte → laufen unabhängig (keine Sperre).
 var AKT_FREI = {beamer:1, zufall:1, slf:1, energizer:1, gruppen:1};
@@ -20283,18 +20284,8 @@ function mountGlueck(stage){
    die Runde sofort (wenn jemand fertig ist). */
 
 var SLF_BUCHSTABEN = 'ABCDEFGHIJKLMNOPQRSTUVWZ'.split('');
-var SLF_KATEGORIEN = [
-  'Fluss oder See', 'Tier', 'Pflanze', 'Beruf', 'Vorname',
-  'Berühmte Person', 'Sportart', 'Marke', 'Essen', 'Getränk',
-  'Musiker:in / Band', 'Film oder Serie', 'Videospiel', 'Fahrzeug', 'Kleidungsstück',
-  'Körperteil', 'Farbe', 'Hobby', 'Etwas im Schulzimmer', 'Musikinstrument',
-  'Obst oder Gemüse', 'Süssigkeit', 'App oder Website', 'Superheld:in / Comicfigur', 'Zeichentrickfigur',
-  'Gefühl', 'Eigenschaft (Adjektiv)', 'Verb', 'Gegenstand im Haushalt', 'Werkzeug',
-  'Ausrede fürs Zuspätkommen', 'Etwas für die Ferien', 'Etwas, das stinkt', 'Etwas, das Lärm macht', 'Etwas im Kühlschrank',
-  'Sehenswürdigkeit', 'Sprache', 'Märchen- oder Fantasyfigur', 'Spiel', 'Kompliment',
-  'Fussballclub', 'Wort mit 8+ Buchstaben', 'Englisches Wort', 'Schweizerdeutsches Wort', 'Etwas Rundes',
-  'Berg oder Gebirge', 'Haustiername', 'Pizzabelag', 'Etwas zum Anziehen im Winter', 'Etwas, das man verlieren kann'
-];
+// Alle klaren Kategorien mit Wortkatalog (app/spiele-daten.js); Stadt und Land stehen immer vorne.
+var SLF_KATEGORIEN = Object.keys(SLF_KATALOG).filter(function(k){ return k !== 'Stadt' && k !== 'Land'; });
 var SLF_ZEITEN = [60, 90, 120, 150, 180];
 var slf = { rot:0, letzter:null };
 
@@ -20319,7 +20310,7 @@ function slfKategorien(){
     if(Array.isArray(e) && e.filter(Boolean).length === 3) return e;
   }
   var z = slfJson('slf_zufall', null);
-  if(!Array.isArray(z) || z.length !== 3){
+  if(!Array.isArray(z) || z.length !== 3 || !z.every(function(k){ return SLF_KATEGORIEN.indexOf(k) >= 0; })){
     z = slfZufallZiehen();
     lsSet(LIB_PREFIX+'slf_zufall', JSON.stringify(z));
   }
@@ -23993,7 +23984,9 @@ function vbKontext(){
   var q = quizLive.session;
   if(state.route.name === 'quizplay' && quizIsRunning(q)) return {art:'quiz', aktiv:q.state === 'frage', key:'quiz|'+(q.title||'')+'|'+q.qIndex};
   var s = lsp.session;
-  if(lsp.offen && lspLaeuft(s)) return {art:'lsp', aktiv:s.phase === 'frage', key:'lsp|'+s.spielId+'|'+(s.runde||0)+'|'+(s.nr||0)};
+  if(lsp.offen && lspLaeuft(s)) return {art:'lsp', runde:wspIst(s.art), aktiv:s.phase === 'frage', key:'lsp|'+s.spielId+'|'+(s.runde||0)+'|'+(s.nr||0),
+    frei:(s.frei || {})[state.user.uid] || 0, sperr:wspIst(s.art) && s.runde ? wspMy(s).sperr || 0 : 0,
+    getippt:!!(wspIst(s.art) && s.runde && (wspMy(s).f || []).some(Boolean))};
   return null;
 }
 function vbTick(){
@@ -24004,9 +23997,21 @@ function vbTick(){
     return;
   }
   var fs = vbFs();
-  if(c.aktiv && c.key !== vb.key){ vb.key = c.key; vb.gesperrt = !fs; }
-  else if(c.aktiv && !fs) vb.gesperrt = true;
-  else if(!c.aktiv){ vb.key = null; vb.gesperrt = false; }
+  // vb.n = wie oft in dieser Runde gesperrt; die Lehrperson entsperrt, indem sie s.frei[uid] auf diese Zahl setzt.
+  var frei = c.frei || 0;
+  if(c.aktiv && c.key !== vb.key){
+    vb.key = c.key; vb.n = c.sperr || 0; vb.warte = false;
+    if(vb.n > frei) vb.gesperrt = true;
+    // Stadt Land Fluss / Tiefgang: wer beim Rundenstart noch nicht im Vollbild ist und noch nichts
+    // getippt hat, ist nicht gesperrt – er kann erst im Vollbild schreiben. Gesperrt wird das Verlassen.
+    else if(c.runde && !c.getippt){ vb.gesperrt = false; vb.warte = !fs; }
+    else { vb.gesperrt = !fs; if(!fs) vb.n++; }
+  } else if(c.aktiv){
+    if(vb.gesperrt && frei >= vb.n){ vb.gesperrt = false; vb.warte = true; }
+    if(fs) vb.warte = false;
+    else if(!vb.gesperrt && !vb.warte){ vb.gesperrt = true; vb.n++; }
+  } else { vb.key = null; vb.gesperrt = false; }
+  if(c.aktiv && c.runde && vb.n > (c.sperr || 0)){ wspMy(lsp.session).sperr = vb.n; wspSenden(); }
   if(!fs){
     if(!bar){
       bar = document.createElement('div');
@@ -24017,7 +24022,9 @@ function vbTick(){
       document.getElementById('vbBtn').addEventListener('click', vbEinschalten);
     }
     document.getElementById('vbText').textContent = vb.gesperrt
-      ? 'Du hast das Vollbild verlassen – diese Frage kannst du nicht mehr beantworten. Ab der nächsten bist du wieder dabei, wenn du im Vollbild bist.'
+      ? (c.runde ? 'Du hast das Vollbild verlassen – für diese Runde bist du gesperrt. Ab der nächsten bist du wieder dabei, oder deine Lehrperson entsperrt dich.'
+        : 'Du hast das Vollbild verlassen – diese Frage kannst du nicht mehr beantworten. Ab der nächsten bist du wieder dabei, wenn du im Vollbild bist.')
+      : c.runde ? 'Starte das Vollbild, dann kannst du schreiben. Wer es verlässt, ist für die Runde gesperrt.'
       : 'Quiz und Spiele laufen im Vollbild. Wer es verlässt, kann die aktuelle Frage nicht mehr beantworten.';
   } else if(bar) bar.remove();
   if(vb.gesperrt && c.aktiv){
@@ -24031,7 +24038,7 @@ document.addEventListener('click', function(e){
   if(!vb.gesperrt || !e.target || !e.target.closest) return;
   if(e.target.closest('.qp-wrap [data-choice], .lsp-s [data-ls]')){
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-    toast('Vollbild verlassen – diese Frage ist gesperrt.');
+    toast('Vollbild verlassen – gesperrt.');
   }
 }, true);
 ['fullscreenchange','webkitfullscreenchange'].forEach(function(ev){ document.addEventListener(ev, vbTick); });
@@ -27106,7 +27113,7 @@ function spielQuelle(art){
    Lösungen stehen erst nach dem Auflösen in der Session — der Vorrat liegt im
    Speicher des Lehrergeräts (lsp.spiel) und zusätzlich im localStorage. */
 
-var LSP_ARTEN = { schaetz:{icon:'🎯', name:'Schätzmeister'}, bingo:{icon:'🎱', name:'Bingo'}, buzzer:{icon:'🔔', name:'Buzzer'}, gauntlet:{icon:'🔦', name:'Eins gegen alle'} };
+var LSP_ARTEN = { schaetz:{icon:'🎯', name:'Schätzmeister'}, bingo:{icon:'🎱', name:'Bingo'}, buzzer:{icon:'🔔', name:'Buzzer'}, gauntlet:{icon:'🔦', name:'Eins gegen alle'}, slf:{icon:'🌍', name:'Stadt Land Fluss'}, tauch:{icon:'🤿', name:'Tiefgang'} };
 var lsp = { session:null, unsub:null, unsubAnswers:null, answers:[], overlay:null, sig:null, tick:null, spiel:null, busy:{},
   offen:false, sSig:null, sTick:null, my:null, joined:null, autoFor:null, aus:{}, clock:{key:'', start:0}, taste:null };
 
@@ -27194,7 +27201,8 @@ function lspDabeiMelden(){
     if(snap.exists() && snap.data().spiel === id){
       var a = snap.data();
       if(!lsp.my || lsp.my.spiel !== id || !lsp.my.runde) lsp.my = {spiel:id, runde:a.runde || 0, wert:typeof a.wert === 'number' ? a.wert : null, marks:a.marks || {}, buzz:!!a.buzz,
-        wahl:typeof a.wahl === 'number' ? a.wahl : null, oneWahl:typeof a.wahl === 'number' ? a.wahl : null, joker:a.joker || null, jw:typeof a.jw === 'number' ? a.jw : null};
+        wahl:typeof a.wahl === 'number' ? a.wahl : null, oneWahl:typeof a.wahl === 'number' ? a.wahl : null, joker:a.joker || null, jw:typeof a.jw === 'number' ? a.jw : null,
+        wr:a.runde || 0, f:(a.f || []).slice(), stopp:!!a.stopp, fertig:!!a.fertig, sperr:a.sperr || 0, tj:a.tj || null, tjr:a.tjr || 0};
       if(lsp.offen){ lsp.sSig = null; lspPaintS(); }
       return null;
     }
@@ -27230,6 +27238,7 @@ function lspSZu(){
 function lspSTick(){
   var s = lsp.session;
   if(!s || !lsp.offen) return;
+  if(wspIst(s.art)){ wspSTick(s); return; }
   var t = document.getElementById('lspSTimer');
   if(t) t.textContent = lspSekunden(s);
   // Zeit um: Eingaben sperren, ohne neu zu zeichnen.
@@ -27243,7 +27252,7 @@ function lspPaintS(){
   lspDabeiMelden();
   var my = lspMy(s), A = lspArt(s), ich = state.user.uid;
   var sig = [s.spielId, s.art, s.phase, s.runde, s.nr, s.dranUid, (s.raus || []).join(','), s.ok, s.loesung, (s.gezogen || []).length, (s.bingos || []).length,
-    my.runde, my.wert, JSON.stringify(my.marks || {}), my.buzz, (s.teams || {})[ich], (s.weg || []).join(','), s.art === 'gauntlet' ? gntSSig(s, my) : ''].join('|');
+    my.runde, my.wert, JSON.stringify(my.marks || {}), my.buzz, (s.teams || {})[ich], (s.weg || []).join(','), s.art === 'gauntlet' ? gntSSig(s, my) : '', wspIst(s.art) ? wspSSig(s, wspMy(s)) : ''].join('|');
   if(sig === lsp.sSig && modalEl.querySelector('.lsp-s')) return;
   lsp.sSig = sig;
   var h = '<div class="lsp-s lsp-s-'+esc(s.art)+'">';
@@ -27251,7 +27260,8 @@ function lspPaintS(){
   h += '<div class="lsp-s-kopf"><span>'+A.icon+' '+esc(s.titel || A.name)+'</span><span id="lspSRechts"></span></div>';
   if(s.phase === 'lobby'){
     h += '<div class="lsp-s-gross">'+(lspNurAnsicht() ? 'Wartelobby' : 'Du bist dabei! 🎉')+'</div><p class="lsp-s-status">Warte, bis deine Lehrperson startet.</p>';
-  } else if(s.art === 'schaetz') h += schaetzSHtml(s, my);
+  } else if(wspIst(s.art)) h += wspSHtml(s, wspMy(s));
+  else if(s.art === 'schaetz') h += schaetzSHtml(s, my);
   else if(s.art === 'bingo') h += bingoSHtml(s, my);
   else if(s.art === 'buzzer') h += buzzerSHtml(s, my);
   else if(s.art === 'gauntlet') h += gntSHtml(s, my);
@@ -27268,7 +27278,9 @@ function lspPaintS(){
     else if(s2.art === 'bingo') bingoSKlick(s2, b);
     else if(s2.art === 'buzzer') buzzerSKlick(s2, b);
     else if(s2.art === 'gauntlet') gntSKlick(s2, b);
+    else if(wspIst(s2.art)) wspSKlick(s2, b);
   });
+  if(wspIst(s.art)) wspSNach(s, wurzel);
   var feld = document.getElementById('schaetzFeld');
   if(feld){
     feld.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); var k = wurzel.querySelector('[data-ls="tipp"]'); if(k) k.click(); } });
@@ -27358,6 +27370,7 @@ function openLspHost(){
     else if(sp.art === 'bingo') bingoHKlick(s, sp, a, b);
     else if(sp.art === 'buzzer') buzzerHKlick(s, sp, a, b);
     else if(sp.art === 'gauntlet') gntHKlick(s, sp, a, b);
+    else if(wspIst(sp.art)) wspHKlick(s, sp, a, b);
   });
   // Leertaste / Enter = der Hauptknopf der Bühne.
   lsp.taste = function(e){
@@ -27376,12 +27389,14 @@ function lspPaintHost(){
   if(!stage || !s || s.spielId !== sp.spielId) return;
   var t = lsp.overlay.el.querySelector('#lspBarTitel'); if(t && t.textContent !== s.titel) t.textContent = s.titel || '';
   var sig = [s.phase, s.runde, s.nr, s.dranUid, (s.raus || []).join(','), s.ok, s.loesung, (s.gezogen || []).length, (s.bingos || []).length, (s.weg || []).join(','), JSON.stringify(s.teams || 0),
+    wspIst(sp.art) ? wspHSig(s, sp) : '',
     s.phase === 'lobby' ? lspGemeldet().map(function(a){ return a.uid; }).join(',') + '#' + Object.keys(lsp.aus).join(',') + '#' + lspListe().length : '',
     sp.art === 'gauntlet' && s.phase !== 'lobby' ? gntHSig(s, sp) : ''].join('|');
   if(sig !== lsp.sig || !stage.firstChild){
     lsp.sig = sig;
-    stage.innerHTML = s.phase === 'lobby' ? lspLobbyHtml(s) : sp.art === 'schaetz' ? schaetzHHtml(s, sp) : sp.art === 'bingo' ? bingoHHtml(s, sp) : sp.art === 'gauntlet' ? gntHHtml(s, sp) : buzzerHHtml(s, sp);
+    stage.innerHTML = s.phase === 'lobby' ? lspLobbyHtml(s) : wspIst(sp.art) ? wspHHtml(s, sp) : sp.art === 'schaetz' ? schaetzHHtml(s, sp) : sp.art === 'bingo' ? bingoHHtml(s, sp) : sp.art === 'gauntlet' ? gntHHtml(s, sp) : buzzerHHtml(s, sp);
     if(s.phase === 'ende' || s.konfetti === s.runde) quizConfetti(stage);
+    if(wspIst(sp.art)) wspHNach(s, sp, stage);
   }
   lspHostTick();
 }
@@ -27392,6 +27407,7 @@ function lspHostTick(){
   else if(sp.art === 'bingo') bingoHTick(s, sp);
   else if(sp.art === 'buzzer') buzzerHTick(s, sp);
   else if(sp.art === 'gauntlet') gntHTick(s, sp);
+  else if(wspIst(sp.art)) wspHTick(s, sp);
 }
 // Wartelobby wie beim Millionär: ganze Klasse, eingeloggt = hell, antippen = spielt nicht mit.
 function lspLobbyHtml(s){
@@ -27423,6 +27439,650 @@ function lspRang(punkte){
 function lspPunkt(sp, uid, name, plus){
   if(!sp.punkte[uid]) sp.punkte[uid] = {n:name || '?', p:0};
   sp.punkte[uid].p += plus;
+}
+
+/* ===================== 🌍 STADT LAND FLUSS AUF DEN LAPTOPS · 🤿 TIEFGANG =====================
+   Beide laufen über die Live-Spiel-Technik (quizSessions/spiel, art 'slf' / 'tauch'),
+   keine neuen Regeln. Antwort-Dokument: {spiel, runde, name, f:[Wörter], stopp, fertig,
+   sperr (wie oft das Vollbild verlassen), tj/tjr (Joker)}. Korrigiert wird nur auf dem
+   Lehrergerät (Kataloge in app/spiele-daten.js). Phasen: lobby → rad → buchstabe →
+   frage → zu (Unbekannte prüfen) → aufgeloest → ende. */
+
+var WSP_STOPP_AB = 60;
+var TG_STUFEN = [
+  {i:'🦐', n:'Uferwasser', p:10}, {i:'🐠', n:'Riff', p:15}, {i:'🐢', n:'Freiwasser', p:30},
+  {i:'🐙', n:'Dämmerzone', p:60}, {i:'🦑', n:'Tiefsee', p:85}, {i:'🐳', n:'Meeresgraben', p:100}
+];
+var TG_ALLEIN = 25;
+var wspIdx = {};
+function wspIst(a){ return a === 'slf' || a === 'tauch'; }
+
+/* ---------- Korrektur ---------- */
+function wNorm(t){
+  return String(t == null ? '' : t).toLowerCase().trim().replace(/^(der|die|das|ein|eine|einen)\s+/, '')
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+// Abstand mit Buchstabendreher (Damerau); bricht ab, sobald er über max liegt.
+function wAbstand(a, b, max){
+  if(Math.abs(a.length - b.length) > max) return max + 1;
+  var vv = null, v = [], n = [], i, j;
+  for(j = 0; j <= b.length; j++) v[j] = j;
+  for(i = 1; i <= a.length; i++){
+    n = [i];
+    var min = i;
+    for(j = 1; j <= b.length; j++){
+      var k = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      var d = Math.min(v[j] + 1, n[j - 1] + 1, v[j - 1] + k);
+      if(vv && i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) d = Math.min(d, vv[j - 2] + 1);
+      n[j] = d; if(d < min) min = d;
+    }
+    if(min > max) return max + 1;
+    vv = v; v = n;
+  }
+  return v[b.length];
+}
+// Fremdsprachen-Tauchgang: «the dog», «la pomme», «l’oeuf», «to go» zählen wie das Wort allein.
+function wOhneArtikel(t){
+  return String(t || '').trim().replace(/^(the|an|a|to|le|la|les|un|une|des|il|lo|gli|i|uno|una|el|los|las)\s+/i, '').replace(/^l[’']\s*/i, '').replace(/œ/gi, 'oe');
+}
+function wIndexDazu(map, liste, wert){
+  String(liste || '').split(',').forEach(function(eintrag){
+    var teile = eintrag.split('='), id = wNorm(teile[0]);
+    if(!id) return;
+    teile.forEach(function(t){ var k = wNorm(t); if(k && !map[k]) map[k] = {id:id, wort:teile[0].trim(), wert:wert}; });
+  });
+}
+function wIndexSlf(kat){
+  var key = 'slf|' + kat;
+  if(!wspIdx[key]){ wspIdx[key] = {}; wIndexDazu(wspIdx[key], SLF_KATALOG[kat], 0); }
+  return wspIdx[key];
+}
+function wIndexTauch(f){
+  var key = 'tg|' + f.q;
+  if(!wspIdx[key]){
+    var m = {};
+    String(f.s).split(';').forEach(function(stufe, i){ wIndexDazu(m, stufe, i); });
+    if(f.kat) wIndexDazu(m, SLF_KATALOG[f.kat], 2);
+    wspIdx[key] = m;
+  }
+  return wspIdx[key];
+}
+// Treffer im Index: genau, als Ein-/Mehrzahl oder mit höchstens 20 % Tippfehlern (gleicher Anfangsbuchstabe).
+function wFinde(map, raw){
+  var n = wNorm(raw);
+  if(!n) return null;
+  var formen = [n, n + 'n', n + 'e', n.replace(/(en|n|e|s)$/, '')];
+  for(var i = 0; i < formen.length; i++){ if(formen[i] && map[formen[i]]) return map[formen[i]]; }
+  var best = null, bd = 99;
+  Object.keys(map).forEach(function(k){
+    if(k.charAt(0) !== n.charAt(0)) return;
+    var max = Math.floor(k.length * 0.2);
+    if(!max) return;
+    var d = wAbstand(n, k, max);
+    if(d <= max && d < bd){ bd = d; best = map[k]; }
+  });
+  return best;
+}
+function wSlug(sp, i){ return sp.art === 'slf' ? wNorm(sp.cur.kats[i]) : 'tg' + wNorm(sp.cur.f.q).slice(0, 60); }
+// Ein Wort: {txt, st:'leer'|'falsch'|'ok'|'offen', key, wert (Stufe), grund}
+function wspPruefe(sp, i, txt){
+  txt = String(txt || '').trim().slice(0, 40);
+  if(!wNorm(txt)) return {txt:txt, st:'leer'};
+  if(sp.art === 'slf' && wNorm(txt).charAt(0) !== sp.cur.buchstabe.toLowerCase()) return {txt:txt, st:'falsch', key:wNorm(txt), grund:'Anfangsbuchstabe'};
+  var map = sp.art === 'slf' ? wIndexSlf(sp.cur.kats[i]) : wIndexTauch(sp.cur.f);
+  var hit = wFinde(map, sp.art === 'tauch' && sp.cur.f.lang ? wOhneArtikel(txt) : txt.replace(/œ/gi, 'oe'));
+  var key = hit ? hit.id : wNorm(txt), u = sp.urteil[i + '|' + key];
+  if(u === false) return {txt:txt, st:'falsch', key:key};
+  if(hit) return {txt:txt, st:'ok', key:key, wert:hit.wert, wort:hit.wort};
+  var gemerkt = (sp.extra || {})[wSlug(sp, i)] || [];
+  if(u === true || gemerkt.indexOf(key) >= 0) return {txt:txt, st:'ok', key:key, wert:2, neu:true};
+  return {txt:txt, st:'offen', key:key};
+}
+// Alle Antworten der laufenden Runde bewerten und Punkte verteilen.
+function wspBewerten(s, sp){
+  var n = sp.art === 'slf' ? 5 : 1;
+  var zeilen = lspDabei().filter(function(a){ return a.runde === sp.runde; }).map(function(a){
+    var f = [];
+    for(var i = 0; i < n; i++) f.push(wspPruefe(sp, i, (a.f || [])[i]));
+    return {uid:a.uid, name:a.name || '?', f:f, s:0};
+  }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'de'); });
+  for(var i = 0; i < n; i++){
+    var zahl = {};
+    zeilen.forEach(function(z){ if(z.f[i].st === 'ok') zahl[z.f[i].key] = (zahl[z.f[i].key] || 0) + 1; });
+    zeilen.forEach(function(z){
+      var w = z.f[i];
+      w.p = 0;
+      if(w.st !== 'ok') return;
+      var allein = zahl[w.key] === 1;
+      if(sp.art === 'slf') w.p = allein ? 2 : 1;
+      else { w.p = TG_STUFEN[w.wert].p + (allein && zeilen.length > 1 ? TG_ALLEIN : 0); w.allein = allein && zeilen.length > 1; }
+      z.s += w.p;
+    });
+  }
+  return zeilen;
+}
+function wspOffene(zeilen){
+  var seen = {}, out = [];
+  zeilen.forEach(function(z){
+    z.f.forEach(function(w, i){
+      if(w.st !== 'offen') return;
+      var k = i + '|' + w.key;
+      if(!seen[k]){ seen[k] = {i:i, key:w.key, txt:w.txt, namen:[]}; out.push(seen[k]); }
+      seen[k].namen.push(z.name);
+    });
+  });
+  return out.sort(function(a, b){ return a.i - b.i || a.txt.localeCompare(b.txt, 'de'); });
+}
+function wspRang(sp){
+  var sum = {};
+  Object.keys(sp.runden).forEach(function(r){
+    var t = sp.runden[r];
+    Object.keys(t).forEach(function(u){ sum[u] = (sum[u] || 0) + t[u]; });
+  });
+  Object.keys(sp.namen).forEach(function(u){ if(sum[u] == null) sum[u] = 0; });
+  return Object.keys(sum).map(function(u){ return {u:u, n:sp.namen[u] || '?', p:sum[u], t:sp.teams && sp.teams[u] != null ? sp.teams[u] : null}; })
+    .sort(function(a, b){ return b.p - a.p || a.n.localeCompare(b.n, 'de'); });
+}
+function tgTeamStand(rang){
+  var t = {};
+  (rang || []).forEach(function(r){ if(r.t == null) return; if(!t[r.t]) t[r.t] = {t:r.t, sum:0, n:0}; t[r.t].sum += r.p; t[r.t].n++; });
+  return Object.keys(t).map(function(k){ return {t:t[k].t, m:Math.round(t[k].sum / t[k].n) * 10}; }).sort(function(a, b){ return b.m - a.m; });
+}
+// Ergebnis der Runde in die Session schreiben (auch nach einer Korrektur durch die Lehrperson).
+function wspAufloesen(s, sp){
+  var zeilen = wspBewerten(s, sp), erg = {}, runde = {};
+  zeilen.forEach(function(z){
+    sp.namen[z.uid] = z.name; runde[z.uid] = z.s;
+    erg[z.uid] = {s:z.s, f:z.f.map(function(w){ return {t:w.txt, st:w.st === 'offen' ? 'falsch' : w.st, p:w.p || 0, w:w.wert == null ? null : w.wert, a:!!w.allein}; })};
+  });
+  sp.runden[sp.runde] = runde;
+  lspDabei().forEach(function(a){ sp.namen[a.uid] = a.name || '?'; });
+  var d = {phase:'aufgeloest', erg:erg, rang:wspRang(sp)};
+  if(sp.art === 'tauch'){
+    var st = String(sp.cur.f.s).split(';');
+    d.beispiele = pruefMischen((st[5] || st[4] || '').split(',').concat((st[4] || '').split(',')).filter(Boolean), Math.random).slice(0, 4).map(function(x){ return x.split('=')[0]; });
+  }
+  sp.v++;
+  lspSchreiben(d);
+}
+function wspUrteil(sp, i, key, ok){
+  sp.urteil[i + '|' + key] = ok;
+  if(ok){
+    var slug = wSlug(sp, i);
+    if(!sp.extra[slug]) sp.extra[slug] = [];
+    if(sp.extra[slug].indexOf(key) < 0) sp.extra[slug].push(key);
+  }
+  // Fürs nächste Mal merken (bzw. wieder vergessen) — liegt bei den Live-Dokumenten der Klasse.
+  var w = {}; w[wSlug(sp, i)] = ok ? arrayUnion(key) : arrayRemove(key);
+  if(!ok && sp.extra[wSlug(sp, i)]) sp.extra[wSlug(sp, i)] = sp.extra[wSlug(sp, i)].filter(function(x){ return x !== key; });
+  setDoc(kdoc('quizSessions', 'spielwoerter'), {w:w}, {merge:true}).catch(function(err){ console.error(err); });
+  sp.v++;
+}
+
+/* ---------- Kleines Glücksrad ---------- */
+function wspRad(canvas, items, rot){
+  var size = canvas.clientWidth; if(!size) return;
+  var dpr = window.devicePixelRatio || 1, px = Math.round(size * dpr);
+  if(canvas.width !== px){ canvas.width = px; canvas.height = px; }
+  var ctx = canvas.getContext('2d'), c = size / 2, r = c - 6, n = items.length, seg = 2 * Math.PI / n;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
+  var font = Math.max(9, Math.min(34, r * seg * 0.7));
+  items.forEach(function(t, i){
+    var a = rot - Math.PI / 2 + i * seg, farbe = glueckFarbe(i, n);
+    ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, r, a, a + seg); ctx.closePath();
+    ctx.fillStyle = farbe[0]; ctx.fill();
+    ctx.save(); ctx.translate(c, c); ctx.rotate(a + seg / 2);
+    ctx.fillStyle = farbe[1]; ctx.font = '700 ' + font + "px 'Baloo 2', system-ui, sans-serif";
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    var txt = t.length > 22 ? t.slice(0, 21) + '…' : t;
+    ctx.fillText(txt, r - 10, 0, r * 0.72);
+    ctx.restore();
+  });
+  // Zeiger oben
+  ctx.beginPath(); ctx.moveTo(c - 13, 0); ctx.lineTo(c + 13, 0); ctx.lineTo(c, 30); ctx.closePath();
+  ctx.fillStyle = '#1C2033'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+}
+function wspDrehen(canvas, items, fertig){
+  var n = items.length, seg = 2 * Math.PI / n, w = zufallInt(n);
+  var ziel = -(w + 0.2 + Math.random() * 0.6) * seg, reduce = reduzierteBewegung();
+  var end = reduce ? ziel : (4 + zufallInt(3)) * 2 * Math.PI + glueckMod(ziel, 2 * Math.PI);
+  var dur = reduce ? 200 : 3200, t0 = performance.now(), last = -1;
+  ensureAudio();
+  (function frame(now){
+    if(!canvas.isConnected) return;
+    var p = Math.max(0, Math.min(1, (now - t0) / dur)), rot = end * (1 - Math.pow(1 - p, 4));
+    wspRad(canvas, items, rot);
+    var idx = Math.floor(glueckMod(-rot, 2 * Math.PI) / seg);
+    if(idx !== last){ last = idx; playBlip(); }
+    if(p < 1) requestAnimationFrame(frame); else setTimeout(function(){ fertig(items[w]); }, 500);
+  })(t0);
+}
+function wspBuchstaben(sp){ return SLF_BUCHSTABEN.filter(function(b){ return sp.weg.indexOf(b) < 0; }); }
+
+/* ---------- Start (Lehrperson) ---------- */
+function openSlfWahl(){
+  openModal('<h3>🌍 Stadt Land Fluss</h3><div class="sp-wahl">'+
+    '<button class="sp-wahl-knopf" id="slfLive" type="button"><span class="sp-wahl-icon">💻</span><span><b>Auf den Laptops</b><small>Alle tippen selbst, die Library korrigiert und zählt die Punkte.</small></span></button>'+
+    '<button class="sp-wahl-knopf" id="slfBeamer" type="button"><span class="sp-wahl-icon">📽️</span><span><b>Nur am Beamer</b><small>Buchstabenrad und Sanduhr, geschrieben wird auf Papier.</small></span></button>'+
+    '<button class="sp-wahl-knopf" id="slfVorlage" type="button"><span class="sp-wahl-icon">🖨️</span><span><b>Vorlage herunterladen</b><small>Leer oder ausgefüllt, im Altnau-Stil, mehrere pro Seite.</small></span></button>'+
+    '</div><div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button></div>', 'modal-wide');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('slfVorlage').addEventListener('click', openSlfVorlage);
+  document.getElementById('slfBeamer').addEventListener('click', function(){ closeModal(); openSlfSpiel(); });
+  document.getElementById('slfLive').addEventListener('click', openSlfLive);
+}
+/* ---------- 🖨️ Papiervorlage (Sek-Altnau-Stil, mehrere pro A4-Seite, zum Zerschneiden) ---------- */
+function slfVorlageHtml(kats, proSeite, basis){
+  var zeilen = {2:13, 3:8, 4:5}[proSeite] || 8, kopf = ['Stadt', 'Land'].concat(kats);
+  var css = '@page{size:A4 portrait;margin:0;'+DRUCK_OHNE_KOPF+'}' +
+    '*{box-sizing:border-box;} body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.5;color:#000;background:#fff;margin:0;}' +
+    '.seite{width:210mm;height:296mm;margin:0 auto;display:flex;flex-direction:column;}' +
+    '.blatt{flex:1;min-height:0;padding:7mm 10mm 4mm;display:flex;flex-direction:column;gap:2mm;} .blatt + .blatt{border-top:1px dashed #777;}' +
+    '.kopf{display:flex;align-items:center;gap:5mm;} .kopf img{height:11mm;width:auto;} .kopf b{font-size:15pt;} .kopf .name{margin-left:auto;white-space:nowrap;}' +
+    'table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed;} .rahmen{flex:1;min-height:0;}' +
+    'th,td{border:0.6pt solid #000;padding:0 3px;vertical-align:middle;} th{background:#F2F2F2;font-size:10pt;line-height:1.15;height:9mm;text-align:center;overflow-wrap:break-word;hyphens:auto;}' +
+    'col.b{width:11mm;} col.p{width:15mm;}' +
+    '.werkzeug{position:sticky;top:0;background:#fffbe6;border-bottom:1px solid #e5d58a;padding:10px 16px;font-family:system-ui,sans-serif;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;}' +
+    '.werkzeug button{font:inherit;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#4361EE;color:#fff;cursor:pointer;}' +
+    '@media print{.werkzeug{display:none!important;}}';
+  var tab = '<table><colgroup><col class="b">'+kopf.map(function(){ return '<col>'; }).join('')+'<col class="p"></colgroup><tr><th></th>' +
+    kopf.map(function(k){ return '<th>'+esc(k)+'</th>'; }).join('') + '<th>Punkte</th></tr>';
+  for(var z = 0; z < zeilen; z++) tab += '<tr>'+new Array(kopf.length + 3).join('<td></td>')+'</tr>';
+  tab += '</table>';
+  var blatt = '<div class="blatt"><div class="kopf"><img src="'+esc(basis)+'assets/logo-pruefung.png" alt="Sekundarschule Altnau"><b>Stadt Land Fluss</b><span class="name">Name: ______________________</span></div><div class="rahmen">'+tab+'</div></div>';
+  return '<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><title>Stadt Land Fluss – Vorlage</title><style>'+css+'</style></head><body>' +
+    '<div class="werkzeug"><button type="button" onclick="window.print()">🖨️ Drucken / Als PDF sichern</button><span>'+proSeite+' Vorlagen pro Seite – an den gestrichelten Linien zerschneiden.</span></div>' +
+    '<div class="seite">' + new Array(proSeite + 1).join(blatt) + '</div></body></html>';
+}
+function openSlfVorlage(){
+  var h = '<h3>🖨️ Stadt Land Fluss – Vorlage</h3><p class="pr-hinweis">Stadt und Land stehen immer vorne. Die drei weiteren Spalten sind leer zum Selberschreiben oder schon ausgefüllt.</p>';
+  h += '<label class="modal-label">Die drei Spalten</label><select id="slvArt" class="modal-input"><option value="leer">Leer</option><option value="wahl">Ausgefüllt</option></select>';
+  h += '<div id="slvKats" hidden>';
+  var z = slfZufallZiehen();
+  for(var i = 0; i < 3; i++) h += '<select class="modal-input" data-slv="'+i+'">'+SLF_KATEGORIEN.slice().sort(function(a, b){ return a.localeCompare(b, 'de'); }).map(function(k){
+    return '<option'+(k === z[i] ? ' selected' : '')+'>'+esc(k)+'</option>'; }).join('')+'</select>';
+  h += '</div><label class="modal-label">Pro A4-Seite</label><select id="slvZahl" class="modal-input"><option value="2">2 Vorlagen (13 Runden)</option><option value="3" selected>3 Vorlagen (8 Runden)</option><option value="4">4 Vorlagen (5 Runden)</option></select>';
+  h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Schliessen</button><button class="btn btn-primary btn-sm" id="slvOk" type="button">🖨️ Vorlage öffnen</button></div>';
+  openModal(h, 'modal-wide');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('slvArt').addEventListener('change', function(){ document.getElementById('slvKats').hidden = this.value === 'leer'; });
+  document.getElementById('slvOk').addEventListener('click', function(){
+    var kats = document.getElementById('slvArt').value === 'leer' ? ['', '', ''] : Array.prototype.map.call(modalEl.querySelectorAll('[data-slv]'), function(x){ return x.value; });
+    var basis = location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
+    var url = URL.createObjectURL(new Blob([slfVorlageHtml(kats, +document.getElementById('slvZahl').value || 3, basis)], {type:'text/html;charset=utf-8'}));
+    window.open(url, '_blank');
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 120000);
+  });
+}
+
+function wspWoerterLaden(){
+  return getDoc(kdoc('quizSessions', 'spielwoerter')).then(function(s){ return (s.exists() && s.data().w) || {}; }).catch(function(){ return {}; });
+}
+function wspFortsetzbar(){
+  if(lsp.overlay){ toast('Es läuft schon ein Spiel.'); return false; }
+  return true;
+}
+function openSlfLive(){
+  if(!wspFortsetzbar()) return;
+  var h = '<h3>💻 Stadt Land Fluss auf den Laptops</h3><p class="pr-hinweis">Stadt und Land sind fix. Die drei weiteren Kategorien dreht das Rad – oder du wählst sie hier (genau drei). Punkte: 0 = leer oder falsch, 1 = hat noch jemand, 2 = nur du.</p>';
+  h += '<label class="modal-label">Sanduhr (STOPP geht ab '+WSP_STOPP_AB+' Sekunden)</label><select id="wslSec" class="modal-input">'+[90, 120, 180, 240, 300].map(function(x){ return '<option value="'+x+'"'+(x === 180 ? ' selected' : '')+'>'+fmtClock(x)+'</option>'; }).join('')+'</select>';
+  h += '<label class="modal-label">Kategorien aus der Liste (nichts angewählt = Rad)</label><div class="wsp-kats">'+SLF_KATEGORIEN.slice().sort(function(a, b){ return a.localeCompare(b, 'de'); }).map(function(k){
+    return '<label><input type="checkbox" data-wk="'+mioAttr(k)+'"> '+esc(k)+'</label>'; }).join('')+'</div>';
+  h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="wslOk" type="button">▶︎ Lobby öffnen</button></div>';
+  openModal(h, 'modal-wide');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  var boxen = function(){ return Array.prototype.slice.call(modalEl.querySelectorAll('[data-wk]')); };
+  boxen().forEach(function(c){ c.addEventListener('change', function(){
+    if(boxen().filter(function(x){ return x.checked; }).length > 3){ c.checked = false; toast('Höchstens drei Kategorien.'); }
+  }); });
+  document.getElementById('wslOk').addEventListener('click', function(){
+    var kats = boxen().filter(function(x){ return x.checked; }).map(function(x){ return x.getAttribute('data-wk'); });
+    if(kats.length && kats.length !== 3){ toast('Wähle genau drei Kategorien – oder keine fürs Rad.'); return; }
+    var sec = +document.getElementById('wslSec').value || 180;
+    closeModal();
+    wspWoerterLaden().then(function(extra){
+      lspStart({art:'slf', spielId:spielId(), titel:'', kats:kats, sec:sec, runde:0, nr:0, runden:{}, namen:{}, urteil:{}, extra:extra, weg:[], cur:null, v:0, rundeStart:0},
+        {kats:kats, sec:sec, buchstabe:'', startedAt:0, frei:{}, erg:null, rang:[]});
+    });
+  });
+}
+function openTauchSetup(){
+  if(!wspFortsetzbar()) return;
+  var h = '<h3>🤿 Tiefgang</h3><p class="pr-hinweis">Alle bekommen dieselbe Frage und nennen <b>eine</b> Antwort. Je seltener, desto tiefer taucht man. Wer die Antwort als Einzige Person nennt, sinkt noch '+(TG_ALLEIN * 10)+' m weiter.</p><div class="sp-quellen">';
+  TG_TAUCHGAENGE.forEach(function(t, i){
+    h += '<label class="sp-quelle"><input type="radio" name="tgWahl" value="'+t.id+'"'+(i ? '' : ' checked')+'><span><b>'+t.icon+' '+esc(t.name)+'</b><small>'+esc(t.info)+' · '+t.fragen.length+' Fragen, 7 werden gezogen</small></span></label>';
+  });
+  h += '</div><div class="pr-grid2"><div><label class="modal-label">Zeit pro Frage</label><select id="tgSec" class="modal-input">'+[25, 35, 45, 60].map(function(x){ return '<option value="'+x+'">'+x+' Sekunden</option>'; }).join('')+'</select></div>';
+  h += '<div><label class="modal-label">Teams</label><select id="tgTeams" class="modal-input"><option value="0">Jede Person für sich</option><option value="2">2 Teams</option><option value="3">3 Teams</option><option value="4">4 Teams</option></select></div></div>';
+  h += '<p class="pr-hinweis">Jede Person hat pro Tauchgang einen Joker: 💡 Tipp oder ⏱ 10 Sekunden mehr.</p>';
+  h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="tgOk" type="button">▶︎ Lobby öffnen</button></div>';
+  openModal(h, 'modal-wide');
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('tgOk').addEventListener('click', function(){
+    var id = (modalEl.querySelector('input[name=tgWahl]:checked') || {}).value;
+    var t = TG_TAUCHGAENGE.filter(function(x){ return x.id === id; })[0] || TG_TAUCHGAENGE[0];
+    var sec = +document.getElementById('tgSec').value || 25, teamN = +document.getElementById('tgTeams').value || 0;
+    closeModal();
+    wspWoerterLaden().then(function(extra){
+      var fragen = pruefMischen(t.fragen.slice(), Math.random).slice(0, 7);
+      lspStart({art:'tauch', spielId:spielId(), titel:t.name, lang:t.lang || '', fragen:fragen, i:-1, sec:sec, teamN:teamN, teams:{}, runde:0, nr:0, runden:{}, namen:{}, urteil:{}, extra:extra, cur:null, v:0, rundeStart:0},
+        {total:fragen.length, frage:'', tipp:'', sec:sec, startedAt:0, frei:{}, erg:null, rang:[], teams:{}, beispiele:[]});
+    });
+  });
+}
+
+/* ---------- Lehrergerät: Bühne ---------- */
+function tgNaechste(sp){
+  sp.i++;
+  if(sp.i >= sp.fragen.length){ lspSchreiben({phase:'ende', rang:wspRang(sp)}); playGong(); return; }
+  var f = sp.fragen[sp.i];
+  if(sp.lang) f.lang = sp.lang;
+  sp.cur = {f:f}; sp.runde++; sp.nr++; sp.urteil = {}; sp.rundeStart = Date.now(); sp.zeigen = false;
+  if(sp.teamN) sp.teams = teamsVerteilen(lspDabei().map(function(a){ return a.uid; }), sp.teamN, sp.teams);
+  lspDabei().forEach(function(a){ sp.namen[a.uid] = a.name || '?'; });
+  var st = String(f.s).split(';'), selten = (st[3] || st[2] || '').split(',').filter(Boolean);
+  var tipp = selten.length ? selten[zufallInt(selten.length)].charAt(0).toUpperCase() : '';
+  lspSchreiben({phase:'frage', runde:sp.runde, nr:sp.nr, frage:f.q, hilfe:f.de || '', tipp:tipp, sec:sp.sec, startedAt:sp.rundeStart, frei:{}, erg:null, teams:sp.teams, beispiele:[]});
+}
+function slfRundeStarten(sp, buchstabe){
+  sp.cur = {buchstabe:buchstabe, kats:['Stadt', 'Land'].concat(sp.kats)};
+  sp.weg.push(buchstabe); sp.runde++; sp.nr++; sp.urteil = {}; sp.rundeStart = Date.now(); sp.zeigen = false; sp.dreht = false;
+  lspSchreiben({phase:'frage', runde:sp.runde, nr:sp.nr, buchstabe:buchstabe, kats:sp.kats, sec:sp.sec, startedAt:sp.rundeStart, frei:{}, erg:null});
+}
+function wspZu(s, sp, grund){
+  if(s.phase !== 'frage' || s.runde !== sp.runde || lspBusy('zu')) return;
+  sp.zuBis = Date.now() + 2500; sp.geprueft = false;
+  lspSchreiben({phase:'zu', grund:grund || ''});
+  playTone(330, 0.3, 'triangle', 0.2);
+}
+function wspHKlick(s, sp, a, b){
+  if(a === 'los'){
+    if(s.phase !== 'lobby' || lspBusy('weiter')) return;
+    if(sp.art === 'tauch') tgNaechste(sp);
+    else lspSchreiben({phase:sp.kats.length === 3 ? 'buchstabe' : 'rad', nr:sp.nr});
+  }
+  else if(a === 'radKat'){
+    if(sp.dreht || s.phase !== 'rad') return;
+    if(sp.kats.length >= 3) return;
+    sp.dreht = true; b.disabled = true;
+    var cv = lsp.overlay.el.querySelector('#wspRad');
+    var rest = SLF_KATEGORIEN.filter(function(k){ return sp.kats.indexOf(k) < 0 && (sp.alt || []).indexOf(k) < 0; });
+    wspDrehen(cv, rest, function(k){
+      if(lsp.spiel !== sp) return;
+      sp.kats = sp.kats.concat([k]); sp.dreht = false; sp.v++; lspMerken(); lsp.sig = null; lspPaintHost();
+    });
+  }
+  else if(a === 'radOk'){ if(sp.kats.length === 3) lspSchreiben({phase:'buchstabe', kats:sp.kats}); }
+  else if(a === 'neuKat'){ sp.alt = sp.kats; sp.kats = []; sp.v++; lspSchreiben({phase:'rad', kats:[], erg:null}); }
+  else if(a === 'radB'){
+    if(sp.dreht || s.phase !== 'buchstabe') return;
+    if(!wspBuchstaben(sp).length) sp.weg = [];
+    sp.dreht = true; b.disabled = true;
+    wspDrehen(lsp.overlay.el.querySelector('#wspRad'), wspBuchstaben(sp), function(x){ if(lsp.spiel === sp) slfRundeStarten(sp, x); });
+  }
+  else if(a === 'zu') wspZu(s, sp);
+  else if(a === 'zeigen'){ sp.zeigen = !sp.zeigen; sp.v++; lspPaintHost(); }
+  else if(a === 'frei'){
+    var u = b.getAttribute('data-u'), frei = Object.assign({}, s.frei || {});
+    frei[u] = +b.getAttribute('data-n'); lspSchreiben({frei:frei}); toast('Entsperrt – auf dem Laptop wieder «Vollbild starten».');
+  }
+  else if(a === 'ja' || a === 'nein'){
+    wspUrteil(sp, +b.getAttribute('data-i'), b.getAttribute('data-k'), a === 'ja');
+    if(s.phase === 'aufgeloest') wspAufloesen(s, sp); else { lspMerken(); lspPaintHost(); }
+  }
+  else if(a === 'punkte'){ if(s.phase === 'zu' && !lspBusy('auf')) wspAufloesen(s, sp); }
+  else if(a === 'weiter'){
+    if(s.phase !== 'aufgeloest' || lspBusy('weiter')) return;
+    if(sp.art === 'tauch') tgNaechste(sp); else lspSchreiben({phase:'buchstabe', erg:null});
+  }
+  else if(a === 'ende'){ if(!lspBusy('ende')){ lspSchreiben({phase:'ende', rang:wspRang(sp)}); playGong(); } }
+}
+function wspHSig(s, sp){ return [sp.v, sp.kats ? sp.kats.join(',') : '', sp.zeigen ? 1 : 0, s.phase === 'zu' && sp.geprueft ? 1 : 0].join('~'); }
+function wspHTick(s, sp){
+  var el = lsp.overlay.el;
+  if(s.phase === 'frage'){
+    var dabei = lspDabei(), jetzt = dabei.filter(function(a){ return a.runde === sp.runde; }), left = lspSekunden(s);
+    var vergangen = (Date.now() - sp.rundeStart) / 1000;
+    var extra = sp.art === 'tauch' && jetzt.some(function(a){ return a.tj === 'zeit' && a.tjr === sp.runde; }) ? 10 : 0;
+    var t = el.querySelector('#lspTimer'); if(t){ t.textContent = sp.art === 'slf' ? fmtClock(left) : left; duckRing(t, left, s.sec); }
+    var box = el.querySelector('#wspStand');
+    if(box){
+      var h = wspStandHtml(s, sp, dabei);
+      if(box.getAttribute('data-h') !== h){ box.setAttribute('data-h', h); box.innerHTML = h; }
+    }
+    if(sp.art === 'slf'){
+      var stopper = jetzt.filter(function(a){ return a.stopp; })[0];
+      if(stopper && vergangen >= WSP_STOPP_AB - 1) wspZu(s, sp, '✋ STOPP von ' + (stopper.name || '?'));
+      else if(vergangen >= s.sec) wspZu(s, sp, '⌛ Zeit um!');
+    } else {
+      var fertig = jetzt.filter(function(a){ return a.fertig; }).length;
+      if((dabei.length && fertig >= dabei.length && vergangen > 2) || vergangen >= s.sec + extra + 0.5) wspZu(s, sp);
+    }
+  }
+  else if(s.phase === 'zu' && !sp.geprueft && Date.now() >= (sp.zuBis || 0)){
+    sp.geprueft = true;
+    // Nichts unklar → Punkte gleich zeigen.
+    if(!wspOffene(wspBewerten(s, sp)).length) wspAufloesen(s, sp);
+    else lspPaintHost();
+  }
+}
+function wspStandHtml(s, sp, dabei){
+  var n = sp.art === 'slf' ? 5 : 1;
+  return dabei.map(function(a){
+    var jetzt = a.runde === sp.runde, f = jetzt ? (a.f || []) : [], voll = f.filter(function(x){ return String(x || '').trim(); }).length;
+    var zu = jetzt && (a.sperr || 0) > ((s.frei || {})[a.uid] || 0);
+    var stand = sp.art === 'slf' ? voll + '/' + n : (jetzt && a.fertig ? '✓' : voll ? '✍️' : '…');
+    return '<div class="wsp-kind'+(zu ? ' zu' : '')+(voll === n ? ' voll' : '')+'"><b>'+esc(a.name || '?')+'</b><span>'+stand+'</span>'+
+      (zu ? '<button class="btn btn-sm" type="button" data-lh="frei" data-u="'+mioAttr(a.uid)+'" data-n="'+(a.sperr || 0)+'">🔓 Entsperren</button>' : '')+
+      (sp.zeigen && voll ? '<small>'+esc(f.filter(Boolean).join(' · '))+'</small>' : '')+'</div>';
+  }).join('');
+}
+function wspMeer(rang, alt){
+  var max = Math.max(7000, Math.max.apply(null, [0].concat((rang || []).map(function(r){ return r.p * 10; }))));
+  var y = function(m){ return 9 + m / max * 81; };
+  var h = '<div class="tg-meer"><div class="tg-oben">🌊</div>';
+  [[500, '🐠'], [1500, '🐢'], [3000, '🐙'], [4500, '🦑'], [6000, '🐳'], [7000, '💰']].forEach(function(x, i){
+    h += '<div class="tg-marke" style="top:'+y(x[0]).toFixed(1)+'%;"><span style="'+(i % 2 ? 'right' : 'left')+':8px;">'+x[1]+' '+x[0]+' m</span></div>';
+  });
+  var liste = (rang || []).slice().sort(function(a, b){ return a.n.localeCompare(b.n, 'de'); });
+  liste.forEach(function(r, i){
+    var von = alt && alt[r.u] != null ? alt[r.u] : 0;
+    h += '<div class="tg-taucher'+(r.t != null ? ' tg-t'+r.t : '')+(state.user && r.u === state.user.uid ? ' ich' : '')+'" data-top="'+y(r.p * 10).toFixed(1)+'" style="left:'+(11 + (i + 0.5) / liste.length * 78).toFixed(1)+'%;top:'+y(von * 10).toFixed(1)+'%;">'+
+      '<i>🤿</i><b>'+esc(r.n.split(' ')[0])+'</b><small>'+(r.p * 10)+' m</small></div>';
+  });
+  return h + '</div>';
+}
+function wspSinken(wurzel){
+  setTimeout(function(){ Array.prototype.forEach.call(wurzel.querySelectorAll('.tg-taucher'), function(d){ d.style.top = d.getAttribute('data-top') + '%'; }); }, 60);
+}
+function wspVorher(sp){
+  var alt = {};
+  Object.keys(sp.runden).forEach(function(r){ if(+r >= sp.runde) return; Object.keys(sp.runden[r]).forEach(function(u){ alt[u] = (alt[u] || 0) + sp.runden[r][u]; }); });
+  return alt;
+}
+function tgTeamHtml(rang){
+  var t = tgTeamStand(rang);
+  return t.length ? '<div class="wsp-teams">'+t.map(function(x, i){ return '<span>'+(i ? '' : '🏆 ')+esc(teamName(x.t))+' · Ø '+x.m+' m</span>'; }).join('')+'</div>' : '';
+}
+function wspHHtml(s, sp){
+  var h = '<div class="lsp-main wsp-main">', slfA = sp.art === 'slf';
+  if(s.phase === 'ende'){
+    h += '<div class="lsp-frage">🏆 '+esc(sp.titel || lspArt(s).name)+'<small>'+(s.rang && s.rang.length ? 'Gewonnen hat <b>'+esc(s.rang[0].n)+'</b>' : 'Diesmal hat niemand gepunktet.')+'</small></div>';
+    h += slfA ? lspRangHtml(s.rang, 12) : tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp));
+    return h + '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="schluss" type="button">Beenden</button></div></div>';
+  }
+  if(s.phase === 'rad'){
+    h += '<div class="lsp-frage">🎡 Kategorien<small>Stadt und Land sind fix – drei kommen dazu.</small></div>';
+    h += '<canvas id="wspRad" class="wsp-rad"></canvas><div class="wsp-chips"><span>Stadt</span><span>Land</span>'+sp.kats.map(function(k){ return '<span class="neu">'+esc(k)+'</span>'; }).join('')+'</div>';
+    h += '<div class="lsp-aktion">'+(sp.kats.length < 3 ? '<button class="btn btn-primary" data-lh="radKat" type="button">🎡 Drehen ('+(sp.kats.length + 1)+'/3)</button>'
+      : '<button class="btn btn-primary" data-lh="radOk" type="button">▶︎ Weiter zum Buchstaben</button><button class="btn btn-ghost" data-lh="neuKat" type="button">Nochmals drehen</button>')+'</div></div>';
+    return h;
+  }
+  if(s.phase === 'buchstabe'){
+    h += '<div class="lsp-frage">🔤 Welcher Buchstabe?<small>Stadt · Land · '+esc(sp.kats.join(' · '))+'</small></div><canvas id="wspRad" class="wsp-rad"></canvas>';
+    h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="radB" type="button">🎡 Buchstabe drehen</button><button class="btn btn-ghost" data-lh="neuKat" type="button">Andere Kategorien</button>'+(sp.nr ? '<button class="btn btn-ghost" data-lh="ende" type="button">🏁 Rangliste</button>' : '')+'</div></div>';
+    return h;
+  }
+  var kopf = slfA ? '<div class="wsp-buchstabe">'+esc(s.buchstabe)+'</div><div class="wsp-chips"><span>Stadt</span><span>Land</span>'+sp.kats.map(function(k){ return '<span>'+esc(k)+'</span>'; }).join('')+'</div>'
+    : '<div class="lsp-kopfzeile">Frage '+s.nr+' / '+s.total+'</div><div class="lsp-frage">'+esc(s.frage)+(s.hilfe ? '<small>'+esc(s.hilfe)+'</small>' : '')+'</div>';
+  if(s.phase === 'frage'){
+    h += kopf + '<div class="wsp-timer" id="lspTimer">'+s.sec+'</div><div class="wsp-stand" id="wspStand"></div>';
+    h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="zu" type="button">✋ Runde beenden</button><button class="btn btn-ghost" data-lh="zeigen" type="button">'+(sp.zeigen ? '🙈 Antworten verbergen' : '👁 Antworten zeigen')+'</button></div></div>';
+    return h;
+  }
+  var katName = function(i){ return slfA ? sp.cur.kats[i] : 'Antwort'; };
+  if(s.phase === 'zu'){
+    h += kopf;
+    if(!sp.geprueft) return h + '<div class="lsp-status">'+esc(s.grund || '')+' Antworten werden eingesammelt …</div></div>';
+    var offen = wspOffene(wspBewerten(s, sp));
+    h += '<div class="lsp-status"><b>'+offen.length+'</b> '+(offen.length === 1 ? 'Wort kennt' : 'Wörter kennt')+' die Library nicht. ✓ = gilt (und wird gemerkt).</div><div class="wsp-offen">';
+    h += offen.map(function(o){
+      var d = 'data-i="'+o.i+'" data-k="'+mioAttr(o.key)+'"';
+      return '<div class="wsp-wort"><small>'+esc(katName(o.i))+'</small><b>'+esc(o.txt)+'</b><em>'+esc(o.namen.join(', '))+'</em><span><button class="btn btn-sm wsp-ja" type="button" data-lh="ja" '+d+'>✓</button><button class="btn btn-sm wsp-nein" type="button" data-lh="nein" '+d+'>✗</button></span></div>';
+    }).join('') || '<div class="lsp-status">Alles entschieden.</div>';
+    return h + '</div><div class="lsp-aktion"><button class="btn btn-primary" data-lh="punkte" type="button">Punkte zeigen'+(offen.length ? ' (offene zählen nicht)' : '')+'</button></div></div>';
+  }
+  // aufgelöst
+  var zeilen = wspBewerten(s, sp);
+  h += slfA ? '<div class="lsp-kopfzeile">Buchstabe '+esc(s.buchstabe)+' · Wort antippen = gilt / gilt nicht</div>' : kopf + tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp));
+  h += '<div class="wsp-tab-wrap"><table class="wsp-tab"><thead><tr><th>Name</th>'+(slfA ? sp.cur.kats.map(function(k){ return '<th>'+esc(k)+'</th>'; }).join('') : '<th>Antwort</th><th>Stufe</th>')+'<th>Runde</th><th>Total</th></tr></thead><tbody>';
+  var tot = {}; (s.rang || []).forEach(function(r){ tot[r.u] = r.p; });
+  h += zeilen.map(function(z){
+    var zellen = z.f.map(function(w, i){
+      if(w.st === 'leer') return '<td class="leer">–</td>';
+      var gut = w.st === 'ok';
+      return '<td><button type="button" class="wsp-zelle '+(gut ? (w.p >= 2 ? 'zwei' : 'eins') : 'nein')+'" data-lh="'+(gut ? 'nein' : 'ja')+'" data-i="'+i+'" data-k="'+mioAttr(w.key)+'"'+(w.grund ? ' disabled title="Falscher Anfangsbuchstabe"' : '')+'>'+esc(w.txt)+' <sup>'+(slfA ? w.p : (gut ? w.p * 10 + ' m' : '✗'))+'</sup></button></td>';
+    }).join('');
+    if(!slfA){ var w = z.f[0]; zellen += '<td>'+(w.st === 'ok' ? TG_STUFEN[w.wert].i+' '+TG_STUFEN[w.wert].n+(w.allein ? ' · einzig!' : '') : '–')+'</td>'; }
+    return '<tr><th>'+esc(z.name)+'</th>'+zellen+'<td><b>'+(slfA ? z.s : z.s * 10 + ' m')+'</b></td><td>'+(slfA ? (tot[z.uid] || 0) : (tot[z.uid] || 0) * 10 + ' m')+'</td></tr>';
+  }).join('');
+  h += '</tbody></table></div>';
+  if(!slfA && s.beispiele && s.beispiele.length) h += '<div class="lsp-status lsp-klein">🐳 Ganz tief wäre auch gewesen: <b>'+esc(s.beispiele.join(', '))+'</b></div>';
+  h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="weiter" type="button">'+(slfA ? '▶︎ Nächster Buchstabe' : sp.i + 1 >= sp.fragen.length ? '🏁 Auftauchen' : '▶︎ Nächste Frage')+'</button>'+
+    (slfA ? '<button class="btn btn-ghost" data-lh="neuKat" type="button">🎡 Neue Kategorien</button>' : '')+'<button class="btn btn-ghost" data-lh="ende" type="button">🏁 Rangliste</button></div></div>';
+  return h;
+}
+// Räder zeichnen und Taucher absinken lassen, nachdem die Bühne neu gezeichnet wurde.
+function wspHNach(s, sp, stage){
+  var cv = stage.querySelector('#wspRad');
+  if(cv && !sp.dreht) wspRad(cv, s.phase === 'rad' ? SLF_KATEGORIEN.filter(function(k){ return sp.kats.indexOf(k) < 0 && (sp.alt || []).indexOf(k) < 0; }) : wspBuchstaben(sp), 0);
+  wspSinken(stage);
+}
+
+/* ---------- Schülergerät ---------- */
+function wspMy(s){
+  var my = lspMy(s);
+  if(my.wr !== s.runde){ my.wr = s.runde; my.f = []; my.stopp = false; my.fertig = false; my.sperr = 0; }
+  return my;
+}
+function wspSenden(){
+  var s = lsp.session;
+  if(!lspLaeuft(s) || !wspIst(s.art) || !s.runde) return;
+  var my = wspMy(s);
+  clearTimeout(wsp.warte);
+  lspSenden({f:Array.from({length:s.art === 'slf' ? 5 : 1}, function(_, i){ return String(my.f[i] || ''); }), stopp:!!my.stopp, fertig:!!my.fertig, sperr:my.sperr || 0, tj:my.tj || null, tjr:my.tjr || 0});
+}
+var wsp = { warte:null };
+// Darf gerade nicht tippen? (Vollbild verlassen oder noch nicht im Vollbild)
+function wspGesperrt(){ return vbMoeglich() && vbSchueler() && (vb.gesperrt || !vbFs()); }
+function wspRestS(s){
+  lspSekunden(s);
+  var my = wspMy(s), extra = s.art === 'tauch' && my.tj === 'zeit' && my.tjr === s.runde ? 10 : 0;
+  return Math.max(0, Math.ceil(s.sec + extra - (Date.now() - lsp.clock.start) / 1000));
+}
+function wspSHtml(s, my){
+  var ich = state.user.uid, erg = (s.erg || {})[ich], h = '';
+  var slfA = s.art === 'slf';
+  if(s.phase === 'rad') return '<div class="lsp-s-gross">🎡 Das Rad dreht die Kategorien …</div><p class="lsp-s-status">Schau nach vorne.</p>';
+  if(s.phase === 'buchstabe') return '<div class="lsp-s-gross">🔤 Gleich kommt der Buchstabe …</div><p class="lsp-s-status">Stadt · Land · '+esc((s.kats || []).join(' · '))+'</p>';
+  if(s.phase === 'ende'){
+    var mein = (s.rang || []).map(function(r){ return r.u; }).indexOf(ich);
+    h += '<div class="lsp-s-gross">'+(mein < 0 ? 'Fertig!' : 'Platz '+(mein + 1)+' von '+s.rang.length)+'</div>';
+    return h + (slfA ? lspRangHtml(s.rang, 10) : tgTeamHtml(s.rang) + wspMeer(s.rang));
+  }
+  if(slfA) h += '<div class="wsp-buchstabe klein">'+esc(s.buchstabe)+'</div>';
+  else {
+    h += '<div class="lsp-kopfzeile">Frage '+s.nr+' / '+s.total+(s.teams && s.teams[ich] != null ? ' · '+esc(teamName(s.teams[ich])) : '')+'</div><div class="lsp-s-gross">'+esc(s.frage)+'</div>'+(s.hilfe ? '<p class="lsp-s-status">'+esc(s.hilfe)+'</p>' : '');
+  }
+  var labels = slfA ? ['Stadt', 'Land'].concat(s.kats || []) : ['Deine Antwort'];
+  if(s.phase === 'frage'){
+    h += '<div class="wsp-felder">'+labels.map(function(k, i){
+      return '<label><span>'+esc(k)+'</span><input type="text" maxlength="40" data-ls="feld" data-wf="'+i+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+mioAttr(my.f[i] || '')+'"></label>';
+    }).join('')+'</div>';
+    h += '<p class="lsp-s-status" id="wspHinweis"></p><div class="lsp-aktion">';
+    if(slfA) h += '<button class="btn slf-stop" type="button" data-ls="stopp" disabled>✋ STOPP!</button>';
+    else {
+      h += '<button class="btn btn-primary" type="button" data-ls="ab">🤿 Abtauchen</button>';
+      if(!my.tj) h += '<button class="btn btn-ghost btn-sm" type="button" data-ls="tipp">💡 Tipp</button><button class="btn btn-ghost btn-sm" type="button" data-ls="zeit">⏱ +10 s</button>';
+      else if(my.tj === 'tipp' && my.tjr === s.runde) h += '<span class="wsp-tipp">💡 Eine seltene Antwort beginnt mit «'+esc(s.tipp)+'»</span>';
+    }
+    return h + '</div>';
+  }
+  if(s.phase === 'zu') return h + '<div class="lsp-s-gross">Stifte weg!</div><p class="lsp-s-status">Es wird korrigiert …</p>';
+  if(!erg) return h + '<p class="lsp-s-status">In dieser Runde warst du nicht dabei.</p>';
+  h += '<div class="wsp-meins">'+erg.f.map(function(w, i){
+    var p = slfA ? w.p + ' P.' : w.st === 'ok' ? TG_STUFEN[w.w].i + ' ' + TG_STUFEN[w.w].n + ' · ' + (w.p * 10) + ' m' + (w.a ? ' · einzig!' : '') : '0 m';
+    return '<div class="'+(w.st === 'ok' ? (w.p >= 2 ? 'zwei' : 'eins') : 'nein')+'"><span>'+esc(labels[i])+'</span><b>'+esc(w.t || '–')+'</b><em>'+p+'</em></div>';
+  }).join('')+'</div>';
+  var tot = (s.rang || []).filter(function(r){ return r.u === ich; })[0];
+  h += '<p class="lsp-s-status">Diese Runde <b>'+(slfA ? erg.s + ' Punkte' : erg.s * 10 + ' m')+'</b>'+(tot ? ' · zusammen <b>'+(slfA ? tot.p + ' Punkte' : tot.p * 10 + ' m')+'</b>' : '')+'</p>';
+  return h + (slfA ? lspRangHtml(s.rang, 5) : tgTeamHtml(s.rang) + wspMeer(s.rang));
+}
+function wspSSig(s, my){
+  return [s.phase, s.runde, s.frage, (s.kats || []).join(','), my.tj, my.tjr, s.erg ? JSON.stringify(s.erg[state.user.uid] || 0) : '', (s.rang || []).map(function(r){ return r.u + r.p; }).join(',')].join('~');
+}
+function wspSNach(s, wurzel){
+  var my = wspMy(s);
+  Array.prototype.forEach.call(wurzel.querySelectorAll('[data-wf]'), function(inp){
+    inp.addEventListener('input', function(){
+      var i = +inp.getAttribute('data-wf');
+      my.f[i] = inp.value;
+      if(s.art === 'tauch') my.fertig = false;
+      clearTimeout(wsp.warte); wsp.warte = setTimeout(wspSenden, 700);
+    });
+    inp.addEventListener('keydown', function(e){
+      if(e.key !== 'Enter') return;
+      e.preventDefault();
+      var next = wurzel.querySelector('[data-wf="'+(+inp.getAttribute('data-wf') + 1)+'"]');
+      if(next) next.focus();
+      else if(s.art === 'tauch'){ var k = wurzel.querySelector('[data-ls="ab"]'); if(k) k.click(); }
+    });
+  });
+  if(s.phase === 'zu' && my.gesendet !== s.runde){ my.gesendet = s.runde; wspSenden(); }
+  wspSinken(wurzel);
+  wspSTick(s);
+  var leer = wurzel.querySelector('[data-wf]:not(:disabled)');
+  if(leer && !leer.value) try{ leer.focus(); }catch(e){}
+}
+function wspSTick(s){
+  if(s.phase !== 'frage') return;
+  var my = wspMy(s), rest = wspRestS(s), slfA = s.art === 'slf';
+  var t = document.getElementById('lspSRechts'); if(t) t.textContent = '⏱ ' + (slfA ? fmtClock(rest) : rest);
+  var zu = wspGesperrt(), aus = zu || rest <= 0;
+  Array.prototype.forEach.call(modalEl.querySelectorAll('.lsp-s [data-ls]'), function(el){
+    var a = el.getAttribute('data-ls');
+    if(a === 'stopp'){
+      var voll = [0, 1, 2, 3, 4].every(function(i){ return String(my.f[i] || '').trim(); });
+      var warten = Math.ceil(WSP_STOPP_AB - (s.sec - rest));
+      el.disabled = aus || !voll || warten > 0;
+      el.textContent = warten > 0 ? '✋ STOPP in ' + warten + ' s' : '✋ STOPP!';
+    } else el.disabled = aus || (a === 'ab' && my.fertig);
+    if(a === 'ab') el.textContent = my.fertig ? '✓ Abgetaucht' : '🤿 Abtauchen';
+  });
+  var h = document.getElementById('wspHinweis');
+  if(h) h.textContent = zu ? (vb.gesperrt ? '🔒 Gesperrt: Du hast das Vollbild verlassen.' : '⛶ Starte oben das Vollbild, dann kannst du schreiben.') : rest <= 0 ? '⌛ Zeit um!' : slfA && my.stopp ? 'STOPP gemeldet!' : '';
+  // Was noch nicht gesendet ist, kurz vor Schluss sicher abschicken.
+  if(rest <= 1 && my.schluss !== s.runde){ my.schluss = s.runde; wspSenden(); }
+}
+function wspSKlick(s, b){
+  var a = b.getAttribute('data-ls'), my = wspMy(s);
+  if(s.phase !== 'frage' || a === 'feld' || wspGesperrt()) return;
+  if(a === 'stopp') my.stopp = true;
+  else if(a === 'ab'){ if(!String(my.f[0] || '').trim()){ toast('Zuerst eine Antwort schreiben.'); return; } my.fertig = true; }
+  else if(a === 'tipp' || a === 'zeit'){ if(my.tj) return; my.tj = a; my.tjr = s.runde; }
+  wspSenden();
+  if(a === 'tipp' || a === 'zeit'){ lsp.sSig = null; lspPaintS(); } else wspSTick(s);
 }
 
 /* ===================== 🎯 SCHÄTZMEISTER =====================
@@ -31390,7 +32050,8 @@ var KZ_TILES = [
   { id:'abstimmung', bereich:'live', icon:'🗳️', name:'Abstimmungen',      desc:'Über mehrere Klassen oder Jahrgänge abstimmen — Auswertung pro Klasse, auch als Excel.' },
   { id:'beamer',  bereich:'beamer', icon:'⏱',  name:'Ruhephase',           desc:'Countdown, Lärmampel oder 🦒 Stille Safari und wer gerade sprechen darf — in einem Bild.' },
   { id:'zufall',  bereich:'beamer', icon:'🎲', name:'Zufall',              desc:'Wer ist dran? (fair — wer oft dran war, kommt seltener), Würfel und Glücksrad.' },
-  { id:'slf',     bereich:'spiele', icon:'🌍', name:'Stadt Land Fluss',    desc:'📽️ Buchstaben-Drehscheibe, Kategorien und Sanduhr (1–3 Min.) mit STOPP-Knopf.' },
+  { id:'slf',     bereich:'spiele', icon:'🌍', name:'Stadt Land Fluss',    desc:'📱 Auf den Laptops mit Auto-Korrektur oder 📽️ nur am Beamer: Buchstabenrad, Kategorien, Sanduhr, STOPP.' },
+  { id:'tauch',   bereich:'spiele', icon:'🤿', name:'Tiefgang',            desc:'📱 Alle nennen eine Antwort – je seltener, desto tiefer taucht man. Mit Teams und Joker.' },
   { id:'duell',   bereich:'spiele', icon:'📊', name:'Daten-Duell',         desc:'📽️ Welches Land hat mehr …? Echte Zahlen zu Einwohnern, Fläche, Lebenserwartung, CO₂ … – zwei Teams, drei Stufen.' },
   { id:'energizer', bereich:'spiele', icon:'⚡', name:'Energizer',          desc:'📽️ Über 60 Aktivierungsspiele mit Timer und Spielhelfern – Bewegung, Kopf, Ruhe und mit Unterrichtsinhalt.' },
   { id:'gruppen', bereich:'beamer', icon:'👥', name:'Gruppen & Partner',    desc:'Paare und Gruppen ziehen, ohne dass immer dieselben zusammenkommen.' },
@@ -31691,7 +32352,8 @@ function kzToolStarten(id){
   if(id === 'material'){ state.route = {name:'kzmaterial'}; render(); }
   else if(id === 'beamer') openBeamerTools('ruhe');
   else if(id === 'zufall') openBeamerTools('dran');
-  else if(id === 'slf') openSlfSpiel();
+  else if(id === 'slf') openSlfWahl();
+  else if(id === 'tauch') openTauchSetup();
   else if(id === 'duell') openDatenDuell();
   else if(id === 'energizer'){ state.route = {name:'energizer'}; render(); }
   else if(id === 'raeume'){ rbu.von = 'klassenzimmer'; state.route = {name:'raeume'}; render(); }

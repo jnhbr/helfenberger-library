@@ -38,6 +38,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const PREFIX = '/helfenberger-library/';
 const DOM = '@helfenberger-library.app';
 const K = 'G3b';
+const SHOT = process.env.SHOT_DIR || require('os').tmpdir() + '/';
 const TYPEN = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.json':'application/json', '.png':'image/png', '.webp':'image/webp', '.jpg':'image/jpeg', '.css':'text/css', '.svg':'image/svg+xml' };
 const pw = {};
 const neuPw = name => (pw[name] = crypto.randomBytes(9).toString('base64url'));
@@ -114,7 +115,7 @@ async function bis(fn, text, ms){
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + server.address().port + PREFIX + '?emu=1';
-  const browser = await chromium.launch({ args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  const browser = await chromium.launch({ executablePath: process.env.PW_EXE || undefined, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 
   async function geraet(name, breite){
     const ctx = await browser.newContext({ viewport: { width: breite || 1280, height: 800 }, serviceWorkers: 'block' });
@@ -135,6 +136,11 @@ async function bis(fn, text, ms){
   async function kz(lp){
     await lp.evaluate(() => { const b = [...document.querySelectorAll('button, a')].find(x => /Klassenzimmer/.test(x.textContent)); b.click(); });
     await lp.waitForSelector('.kz-tile[data-tool="schaetz"]');
+  }
+  // Wartet, bis das Gerät im Vollbild ist oder der Knopf dafür da ist, und drückt ihn dann.
+  async function vollbild(p){
+    await bis(async () => (await p.evaluate(() => !!document.fullscreenElement)) || !!(await p.$('#vbBtn')), 'Vollbild-Knopf');
+    if(!(await p.evaluate(() => !!document.fullscreenElement))) await p.click('#vbBtn');
   }
   const sText = p => p.$eval('.lsp-s', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
 
@@ -298,8 +304,107 @@ async function bis(fn, text, ms){
     ok(spieler.size === 3 && spieler.docs.every(d => d.data().score > 0), 'Punkte hat das Lehrergerät geschrieben (alle drei > 0)');
     await lp.click('#qhClose');
     await lp.click('#modalOk');
+
+    console.log('\n🌍 Stadt Land Fluss auf den Laptops');
+    const KAT = new Function(fs.readFileSync(path.join(ROOT, 'app/spiele-daten.js'), 'utf8') + ';return SLF_KATALOG;')();
+    const wort = (kat, b, n) => { const l = KAT[kat].split(',').map(x => x.split('=')[0]).filter(x => x[0].toUpperCase() === b); return l.length ? l[Math.min(n || 0, l.length - 1)] : ''; };
+    for(const p of [lp, ...alle]){ await p.reload({ waitUntil:'load' }); await warte(p, 2500); }
+    await kz(lp);
+    await lp.click('.kz-tile[data-tool="slf"]');
+    await lp.click('#slfVorlage');
+    await lp.selectOption('#slvArt', 'wahl');
+    const [blatt] = await Promise.all([lp.context().waitForEvent('page'), lp.click('#slvOk')]);
+    await blatt.waitForSelector('.blatt');
+    ok((await blatt.$$eval('.blatt', e => e.length)) === 3, 'Vorlage: drei pro Seite');
+    await blatt.setViewportSize({ width: 850, height: 1180 });
+    await blatt.screenshot({ path: SHOT + 'slf-vorlage.png', fullPage: true });
+    await blatt.close();
+    await lp.click('#modalCancel');
+    await lp.click('.kz-tile[data-tool="slf"]');
+    await lp.click('#slfLive');
+    for(const k of ['Tier', 'Farbe', 'Beruf']) await lp.check('[data-wk="' + k + '"]');
+    await lp.click('#wslOk');
+    await lp.waitForSelector('#lspStage');
+    await bis(async () => (await lp.$$eval('#lspStage .lsp-kind.on', e => e.length)) === 3, 'drei Geräte in der SLF-Lobby');
+    for(const p of [sus.anna, sus.ben]) await vollbild(p);   // Cem startet das Vollbild erst nach Rundenbeginn
+    await lp.click('[data-lh="los"]');
+    await lp.click('[data-lh="radB"]');
+    s = await bis(async () => { const x = await sess('spiel'); return x.phase === 'frage' && x.art === 'slf' && x; }, 'Buchstabe gedreht');
+    const B = s.buchstabe;
+    await bis(async () => sus.cem.$eval('[data-wf="0"]', e => e.disabled).catch(() => false), 'ohne Vollbild kein Tippen');
+    await vollbild(sus.cem);
+    for(const p of alle) await p.waitForSelector('[data-wf="4"]:not(:disabled)');
+    ok(true, 'Buchstabe ' + B + ': fünf Felder gehen auf allen Geräten von selbst auf');
+    ok(await sus.anna.$eval('[data-ls="stopp"]', e => e.disabled && /STOPP in/.test(e.textContent)), 'STOPP ist in der ersten Minute gesperrt');
+    const stadtA = wort('Stadt', B, 0), stadtB = wort('Stadt', B, 1);
+    // Die Spalten 3–5 folgen der Reihenfolge in der Session, nicht der Reihenfolge des Anklickens.
+    const sp3 = s.kats;
+    const eingabe = [
+      [stadtA, wort('Land', B), wort(sp3[0], B), wort(sp3[1], B), B + 'qqxw'],
+      [stadtA, wort('Land', B), '', '', ''],
+      [stadtB, B === 'A' ? 'Bbb' : 'Aaa', '', '', '']];   // zweites Wort: sicher falscher Anfangsbuchstabe
+    for(let i = 0; i < 3; i++) for(let j = 4; j >= 0; j--) if(eingabe[i][j]) await alle[i].fill('[data-wf="' + j + '"]', eingabe[i][j]);
+    await warte(lp, 1500);
+    await sus.cem.evaluate(() => document.exitFullscreen());
+    await bis(async () => sus.cem.$eval('[data-wf="1"]', e => e.disabled), 'Cem gesperrt');
+    await lp.waitForSelector('[data-lh="frei"]');
+    ok(true, 'Vollbild verlassen: Felder gesperrt, Lehrperson sieht «Entsperren»');
+    await lp.click('[data-lh="frei"]');
+    await warte(sus.cem, 1200);
+    await sus.cem.click('#vbBtn');
+    await bis(async () => sus.cem.$eval('[data-wf="1"]', e => !e.disabled), 'Cem entsperrt');
+    ok(true, 'Entsperrt: nach «Vollbild starten» kann weitergeschrieben werden');
+    await lp.screenshot({ path: SHOT + 'slf-lp-frage.png' }); await sus.anna.screenshot({ path: SHOT + 'slf-sus-frage.png' });
+    await lp.click('[data-lh="zu"]');
+    await lp.waitForSelector('[data-lh="punkte"]');
+    ok((await lp.$$eval('.wsp-wort', e => e.length)) === 1, 'Nur das unbekannte Wort muss geprüft werden');
+    await lp.screenshot({ path: SHOT + 'slf-lp-pruefen.png' });
+    await lp.click('.wsp-ja');
+    await lp.click('[data-lh="punkte"]');
+    s = await bis(async () => { const x = await sess('spiel'); return x.phase === 'aufgeloest' && x; }, 'SLF aufgelöst');
+    const e = s.erg;
+    ok(e.u_anna.f[0].p === 1 && e.u_ben.f[0].p === 1 && e.u_cem.f[0].p === (stadtB === stadtA ? 1 : 2), 'Punkte Stadt: gleiches Wort 1, einziges Wort 2 (' + [e.u_anna.f[0].p, e.u_ben.f[0].p, e.u_cem.f[0].p] + ')');
+    ok(e.u_anna.f[4].p === 2 && e.u_anna.f[2].st !== 'falsch' && e.u_ben.f[2].p === 0 && e.u_cem.f[1].p === 0, 'Angenommenes Wort 2, leer 0, falscher Anfangsbuchstabe 0');
+    await bis(async () => !!(await sus.anna.$('.wsp-meins')), 'Ergebnis auf dem Gerät');
+    await warte(lp, 1500);
+    await lp.screenshot({ path: SHOT + 'slf-lp-ergebnis.png' }); await sus.anna.screenshot({ path: SHOT + 'slf-sus-ergebnis.png' });
+    await lp.click('[data-lh="ende"]');
+    await lp.click('[data-lh="schluss"]');
+    await bis(async () => (await sess('spiel')).aktiv === false, 'SLF beendet');
+
+    console.log('\n🤿 Tiefgang');
+    await warte(lp, 1000);   // die Schülerfenster schliessen sich nach dem Ende von selbst
+    await kz(lp);
+    await lp.click('.kz-tile[data-tool="tauch"]');
+    await lp.check('input[value="en"]');
+    await lp.selectOption('#tgTeams', '2');
+    await lp.click('#tgOk');
+    await lp.waitForSelector('#lspStage');
+    await bis(async () => (await lp.$$eval('#lspStage .lsp-kind.on', e => e.length)) === 3, 'drei Geräte in der Tauch-Lobby');
+    for(const p of alle) await vollbild(p);
+    await lp.click('[data-lh="los"]');
+    for(const p of alle) await p.waitForSelector('[data-wf="0"]:not(:disabled)');
+    await sus.anna.click('[data-ls="tipp"]');
+    await bis(async () => !!(await sus.anna.$('.wsp-tipp')), 'Tipp');
+    ok(true, 'Joker-Tipp erscheint');
+    const antworten = ['the dog', 'apple', 'Qqxyz'];
+    for(let i = 0; i < 3; i++){ await alle[i].fill('[data-wf="0"]', antworten[i]); await alle[i].click('[data-ls="ab"]'); }
+    await bis(async () => { const x = await sess('spiel'); return x.phase === 'zu' || x.phase === 'aufgeloest'; }, 'Frage schliesst, sobald alle abgetaucht sind');
+    ok(true, 'Frage schliesst von selbst');
+    await lp.waitForSelector('[data-lh="punkte"], [data-lh="weiter"]');
+    if(await lp.$('[data-lh="punkte"]')) await lp.click('[data-lh="punkte"]');
+    s = await bis(async () => { const x = await sess('spiel'); return x.phase === 'aufgeloest' && x; }, 'Tauch aufgelöst');
+    ok(s.rang.length === 3 && s.erg.u_cem.s === 0, 'Rangliste mit drei Tauchern, unbekannte Antwort ohne Tiefe');
+    await warte(lp, 3000);
+    ok((await lp.$$eval('#lspStage .tg-taucher', e => e.length)) === 3, 'Drei Taucher im Meer');
+    await lp.screenshot({ path: SHOT + 'tg-lp.png' }); await sus.anna.screenshot({ path: SHOT + 'tg-sus.png' });
+    await lp.click('[data-lh="weiter"]');
+    await bis(async () => (await sess('spiel')).phase === 'frage', 'zweite Frage');
+    ok(true, 'Nächste Frage startet');
+    await lp.click('#lspClose');
+    await lp.click('#modalOk');
   }catch(e){
-    ok(false, 'Abbruch: ' + String(e.message).split('\n')[0]);
+    ok(false, 'Abbruch: ' + String(e.message).split('\n')[0] + ' @ ' + (String(e.stack).match(/login-test\.js:\d+/g) || []).join(' '));
   }
   await browser.close();
   server.close();
