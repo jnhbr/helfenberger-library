@@ -16726,7 +16726,7 @@ function standTransaktion(ref_, newFields, basisRev){
   var lauf = standTransaktionLauf(ref_, newFields, basisRev);
   lauf.catch(function(){});
   return new Promise(function(ok, fehl){
-    var t = setTimeout(function(){ fehl(new Error('Transaktion Zeitlimit')); }, 15000);
+    var t = setTimeout(function(){ var z = new Error('Transaktion Zeitlimit'); z.zeitlimit = true; z.lauf = lauf; fehl(z); }, 15000);
     lauf.then(function(r){ clearTimeout(t); ok(r); }, function(e){ clearTimeout(t); fehl(e); });
   });
 }
@@ -16788,14 +16788,17 @@ async function standTransaktionLauf(ref_, newFields, basisRev){
 async function writeProgressWithHistory(uid, rid, newFields, basisRev){
   var ref_ = doc(db, 'progress', uid, 'resources', rid);
   if(newFields.storeJson){
-    try{
-      var res = await standTransaktion(ref_, newFields, typeof basisRev === 'number' ? basisRev : 0);
+    var angekommen = function(res){
       progressBekannt[uid + '/' + rid] = {data: res.merged, at: Date.now()};
       if(res.zusammen) setLocalRev(rid, 0);   // beim nächsten Öffnen den zusammengeführten Stand holen
       var o = offenLesen(uid, rid);
       if(o && o.rev <= newFields.storeRev) lsDel(offenKey(uid, rid));
+    };
+    try{
+      angekommen(await standTransaktion(ref_, newFields, typeof basisRev === 'number' ? basisRev : 0));
     }catch(e){
       offenMerken(uid, rid, newFields);
+      if(e && e.lauf) e.lauf.then(angekommen, function(){});   // nach dem Zeitlimit doch noch durchgekommen
       throw e;
     }
     return;
@@ -16825,7 +16828,26 @@ function offenLesen(uid, rid){ try{ var o = JSON.parse(lsGet(offenKey(uid, rid))
 function offenMerken(uid, rid, f){
   var json = f.storeJson, alt = offenLesen(uid, rid);
   if(alt && rid === SVA_PROJ_ID) json = svaMpSchutz(json, alt.json);   // noch nicht angekommene Journaleinträge nie durch einen neueren Versuch ersetzen
-  lsSet(offenKey(uid, rid), JSON.stringify({json: json, keys: f.storeKeys || [], rev: f.storeRev || 0}));
+  lsSet(offenKey(uid, rid), JSON.stringify({json: json, keys: f.storeKeys || [], rev: f.storeRev || 0, seit: (alt && alt.seit) || Date.now()}));
+}
+// Ein einzelnes Zeitlimit (langsames Netz, Tab im Hintergrund) ist noch kein Fehler: der Stand ist als «offen» gemerkt und wird
+// alle 30 s nachgereicht. Gemeldet und angezeigt wird erst, wenn er nach OFFEN_WARNEN_MS immer noch nicht angekommen ist.
+var OFFEN_WARNEN_MS = 5*60*1000;
+function offenUeberfaellig(uid, rid, err){
+  var o = offenLesen(uid, rid);
+  if(!o || !o.seit || Date.now() - o.seit < OFFEN_WARNEN_MS || document.visibilityState === 'hidden') return;
+  console.error('Stand seit über 5 Minuten nicht in der Library (Übung ' + rid + ')', err || new Error('keine Antwort vom Server'));
+  standWarnung();
+}
+function standWarnung(){
+  if(Date.now() - serverPruefung.hinweisAm < 60000 || document.visibilityState === 'hidden') return;
+  serverPruefung.hinweisAm = Date.now();
+  toast('⚠️ Speichern in der Library hat nicht geklappt – dein Text bleibt auf diesem Gerät. Es wird erneut versucht.', 'fehler');
+}
+function standFehler(uid, rid, text, err){
+  if(err && err.zeitlimit && offenLesen(uid, rid)){ console.warn(text + ' – wird nachgereicht', err.message); offenUeberfaellig(uid, rid, err); return; }
+  console.error(text, err);
+  standWarnung();
 }
 // Nachreichen: SVA-Projekt wird immer mit dem Cloud-Stand zusammengeführt (nichts geht verloren). Alle anderen Übungen nur,
 // solange seither niemand Neueres gespeichert hat – sonst gilt der neuere Cloud-Stand und der alte Versuch wird verworfen.
@@ -16855,7 +16877,7 @@ function offenNachreichen(rid){
     tx.set(ref_, payload, {merge:true});
   });
   return new Promise(function(fertig){
-    var t = setTimeout(ende, 8000);
+    var t = setTimeout(function(){ offenUeberfaellig(uid, rid); ende(); }, 8000);
     function ende(){ clearTimeout(t); offenLaeuft[rid] = false; fertig(); }
     lauf.then(function(){
       var jetzt = offenLesen(uid, rid);
@@ -16863,7 +16885,7 @@ function offenNachreichen(rid){
       delete progressBekannt[uid + '/' + rid];
       if(neuRev && unveraendert && localRev(rid) === o.rev) setLocalRev(rid, neuRev);   // eigener Stand: nicht als «anderes Gerät» zurückladen
       ende();
-    }, function(e){ console.warn('Offener Übungsstand noch nicht nachgereicht', e); ende(); });
+    }, function(e){ console.warn('Offener Übungsstand noch nicht nachgereicht', e); offenUeberfaellig(uid, rid, e); ende(); });
   });
 }
 // Alles Offene dieser Person nachreichen.
@@ -16919,15 +16941,15 @@ function writeStore(rid){
   syncState.lastWritten = payload.json;
   syncState.lastWriteAt = Date.now();
   setBase(rid, payload.json);
-  writeProgressWithHistory(state.user.uid, rid, {
+  var uid = state.user.uid;
+  writeProgressWithHistory(uid, rid, {
     storeJson: payload.json,
     storeKeys: payload.keys,
     storeRev: rev,
     storeAt: serverTimestamp()
   }, basis).catch(function(err){
-    console.error('Stand konnte nicht gespeichert werden', err);
-    if(!offenLesen(state.user.uid, rid)) syncState.lastWritten = null;   // sonst reicht offenNachreichen den Stand nach (mit altem Zeitstempel)
-    if(Date.now() - serverPruefung.hinweisAm > 60000 && document.visibilityState !== 'hidden'){ serverPruefung.hinweisAm = Date.now(); toast('⚠️ Speichern in der Library hat nicht geklappt – dein Text bleibt auf diesem Gerät. Es wird erneut versucht.', 'fehler'); }
+    if(!offenLesen(uid, rid)) syncState.lastWritten = null;   // sonst reicht offenNachreichen den Stand nach (mit altem Zeitstempel)
+    standFehler(uid, rid, 'Stand konnte nicht gespeichert werden', err);
   });
 }
 
@@ -17651,8 +17673,9 @@ function libFensterSpeichern(f){
   saveTrackedKeys(f.rid, f.tracked);
   f.lastWritten = json;
   f.lastWriteAt = Date.now();
-  writeProgressWithHistory(state.user.uid, f.rid, {storeJson:json, storeKeys:keys, storeRev:rev, storeAt:serverTimestamp()}, basis)
-    .catch(function(err){ console.error('Stand (Fenster) konnte nicht gespeichert werden', err); if(!offenLesen(state.user.uid, f.rid)) f.lastWritten = null; });
+  var uid = state.user.uid;
+  writeProgressWithHistory(uid, f.rid, {storeJson:json, storeKeys:keys, storeRev:rev, storeAt:serverTimestamp()}, basis)
+    .catch(function(err){ if(!offenLesen(uid, f.rid)) f.lastWritten = null; standFehler(uid, f.rid, 'Stand (Fenster) konnte nicht gespeichert werden', err); });
 }
 function libFensterPlanen(f){
   if(f.writeTimer) return;
