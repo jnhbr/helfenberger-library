@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=58324d997c">
+<link rel="stylesheet" href="app/stil.css?v=a4a09d02d3">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -27266,7 +27266,7 @@ function lspPaintS(){
   else if(s.art === 'buzzer') h += buzzerSHtml(s, my);
   else if(s.art === 'gauntlet') h += gntSHtml(s, my);
   h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="lspSClose" type="button">Schliessen</button></div></div>';
-  openModal(h, 'modal-wide lsp-modal');
+  openModal(h, 'modal-wide lsp-modal' + (s.art === 'tauch' ? ' tg-modal' : ''));
   document.getElementById('lspSClose').addEventListener('click', lspSZu);
   var wurzel = modalEl.querySelector('.lsp-s');
   wurzel.addEventListener('click', function(e){
@@ -27345,7 +27345,7 @@ function openLspHost(){
     lsp.overlay = null; lsp.sig = null; lsp.spiel = null; lsp.answers = []; lsp.busy = {};
     lspBeenden();
     updateLspBanner();
-  }, 'kz-overlay-lsp duck duck-lila');
+  }, lsp.spiel.art === 'tauch' ? 'kz-overlay-lsp tg-welt' : 'kz-overlay-lsp duck duck-lila');
   lsp.overlay.el.querySelector('#lspClose').addEventListener('click', function(){
     uiConfirm('Spiel beenden?', 'Die Klasse sieht danach wieder die normale Ansicht.', 'Beenden', function(){ if(lsp.overlay) lsp.overlay.close(); }, true);
   });
@@ -27783,7 +27783,9 @@ function tgNaechste(sp){
   lspDabei().forEach(function(a){ sp.namen[a.uid] = a.name || '?'; });
   var st = String(f.s).split(';'), selten = (st[3] || st[2] || '').split(',').filter(Boolean);
   var tipp = selten.length ? selten[zufallInt(selten.length)].charAt(0).toUpperCase() : '';
-  lspSchreiben({phase:'frage', runde:sp.runde, nr:sp.nr, frage:f.q, hilfe:f.de || '', tipp:tipp, sec:sp.sec, startedAt:sp.rundeStart, frei:{}, erg:null, teams:sp.teams, beispiele:[]});
+  // Schon beim Fragen alle mit ihrer Tiefe mitschicken, damit die Klasse sich auch beim Schreiben sieht
+  var tiefe = {}; wspRang(sp).forEach(function(r){ tiefe[r.u] = r.p; });
+  lspSchreiben({phase:'frage', rang:lspDabei().map(function(a){ return {u:a.uid, n:a.name || '?', p:tiefe[a.uid] || 0}; }), runde:sp.runde, nr:sp.nr, frage:f.q, hilfe:f.de || '', tipp:tipp, sec:sp.sec, startedAt:sp.rundeStart, frei:{}, erg:null, teams:sp.teams, beispiele:[]});
 }
 function slfRundeStarten(sp, buchstabe){
   sp.cur = {buchstabe:buchstabe, kats:['Stadt', 'Land'].concat(sp.kats)};
@@ -27878,23 +27880,69 @@ function wspStandHtml(s, sp, dabei){
       (sp.zeigen && voll ? '<small>'+esc(f.filter(Boolean).join(' · '))+'</small>' : '')+'</div>';
   }).join('');
 }
-function wspMeer(rang, alt){
-  var max = Math.max(7000, Math.max.apply(null, [0].concat((rang || []).map(function(r){ return r.p * 10; }))));
-  var y = function(m){ return 9 + m / max * 81; };
-  var h = '<div class="tg-meer"><div class="tg-oben">🌊</div>';
-  [[500, '🐠'], [1500, '🐢'], [3000, '🐙'], [4500, '🦑'], [6000, '🐳'], [7000, '💰']].forEach(function(x, i){
-    h += '<div class="tg-marke" style="top:'+y(x[0]).toFixed(1)+'%;"><span style="'+(i % 2 ? 'right' : 'left')+':8px;">'+x[1]+' '+x[0]+' m</span></div>';
+/* ---------- 🤿 Tiefgang: Unterwasserwelt (selbst gezeichnet) ---------- */
+var TG_FARBEN = ['#ff6b6b', '#4cc9f0', '#80ed99', '#ffd166', '#c77dff', '#ff9f1c', '#f15bb5', '#00f5d4'];
+function tgSvg(box, inhalt, klasse){ return '<svg class="'+(klasse || 'tg-tier')+'" viewBox="'+box+'" aria-hidden="true">'+inhalt+'</svg>'; }
+var TG_TIERE = {
+  fisch: function(c){ return tgSvg('0 0 64 40', '<path d="M4 20 L18 8 L16 20 L18 32 Z" fill="'+c+'" opacity=".75"/><ellipse cx="38" cy="20" rx="23" ry="14" fill="'+c+'"/><path d="M32 7 q10 -8 18 2" fill="'+c+'" opacity=".75"/><path d="M34 12 q-6 8 0 16 M42 10 q-6 10 0 20" stroke="#fff" stroke-width="2.5" fill="none" opacity=".45"/><circle cx="50" cy="17" r="4" fill="#fff"/><circle cx="51" cy="17" r="2" fill="#06122e"/>'); },
+  schildkroete: function(){ return tgSvg('0 0 90 60', '<g fill="#7bc47f"><ellipse cx="74" cy="28" rx="11" ry="8"/><path d="M58 36 q18 6 14 20 q-14 -4 -22 -14 Z"/><path d="M30 38 q-16 6 -22 16 q16 2 30 -10 Z"/><path d="M56 16 q8 -14 20 -10 q-4 12 -14 16 Z"/></g><ellipse cx="42" cy="30" rx="27" ry="19" fill="#3f7d4a"/><path d="M42 14 l13 8 v15 l-13 9 l-13 -9 v-15 Z M29 22 l-12 -1 M55 22 l11 -2 M29 37 l-10 5 M55 37 l10 5" stroke="#a7d9a0" stroke-width="2" fill="none"/><circle cx="78" cy="26" r="2.2" fill="#06122e"/>'); },
+  qualle: function(){ return tgSvg('0 0 50 70', '<g stroke="#e7a6ff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".85"><path d="M12 30 q-6 12 0 20 q6 8 0 18"/><path d="M21 32 q6 12 0 22 q-4 8 2 14"/><path d="M31 32 q-6 12 0 22 q4 8 -2 14"/><path d="M39 30 q6 12 0 20 q-6 8 0 18"/></g><path d="M4 30 Q4 4 25 4 Q46 4 46 30 q-5 6 -10 0 q-5 6 -11 0 q-6 6 -11 0 q-5 6 -10 0 Z" fill="#c77dff" opacity=".8"/><ellipse cx="18" cy="15" rx="5" ry="7" fill="#fff" opacity=".35"/>'); },
+  krake: function(){ return tgSvg('0 0 80 70', '<g stroke="#ff7a59" stroke-width="7" fill="none" stroke-linecap="round"><path d="M22 40 q-6 18 -18 18"/><path d="M29 44 q0 18 -10 24"/><path d="M38 45 q-4 14 4 22"/><path d="M47 44 q2 18 14 22"/><path d="M56 40 q8 16 20 14"/></g><path d="M16 36 Q12 4 40 4 Q68 4 62 36 Q60 48 40 48 Q20 48 16 36 Z" fill="#ff8f6b"/><g fill="#fff"><circle cx="30" cy="28" r="7"/><circle cx="50" cy="28" r="7"/></g><g fill="#06122e"><circle cx="31" cy="29" r="3.4"/><circle cx="49" cy="29" r="3.4"/></g><path d="M34 39 q6 4 12 0" stroke="#06122e" stroke-width="2" fill="none"/>'); },
+  angler: function(){ return tgSvg('0 0 90 62', '<path d="M58 14 Q74 -4 82 12" stroke="#8fa3c8" stroke-width="2.5" fill="none"/><circle cx="82" cy="15" r="11" fill="#fff6a0" opacity=".28"/><circle cx="82" cy="15" r="5" fill="#fff6a0"/><path d="M4 16 L22 34 L4 52 Z" fill="#46567f"/><path d="M16 34 Q22 10 50 12 Q76 16 74 32 L52 38 L74 44 Q66 60 44 58 Q22 56 16 34 Z" fill="#566a99"/><path d="M52 38 l5 -5 l3 5 l4 -6 l3 4 l6 -5 M52 38 l6 5 l3 -5 l4 7 l3 -4 l5 3" fill="none" stroke="#fff" stroke-width="2"/><circle cx="50" cy="24" r="5" fill="#fff6a0"/><circle cx="51" cy="24" r="2" fill="#06122e"/>'); },
+  wal: function(){ return tgSvg('0 0 150 74', '<path d="M8 8 q18 6 20 24 q4 -18 22 -20 q-8 12 -14 26 l-10 6 Z" fill="#4f7fb8"/><path d="M22 36 Q40 12 84 14 Q146 18 144 46 Q140 68 90 66 Q50 64 34 48 Q26 42 22 36 Z" fill="#5c93cc"/><path d="M62 56 Q100 66 138 52 Q128 68 92 66 Q76 65 62 56 Z" fill="#d7e9fb"/><path d="M84 52 q-6 16 -22 20 q4 -14 10 -22 Z" fill="#4f7fb8"/><circle cx="122" cy="38" r="4" fill="#06122e"/><path d="M126 50 q8 2 16 -4" stroke="#06122e" stroke-width="2" fill="none"/>'); },
+  truhe: function(){ return tgSvg('0 0 80 60', '<ellipse cx="40" cy="55" rx="36" ry="5" fill="#000" opacity=".3"/><circle cx="40" cy="22" r="26" fill="#ffd166" opacity=".18"/><path d="M12 28 Q12 8 40 8 Q68 8 68 28 Z" fill="#9c5b25"/><rect x="12" y="28" width="56" height="26" rx="3" fill="#7a4319"/><g fill="#ffd166"><rect x="12" y="26" width="56" height="5"/><rect x="21" y="10" width="5" height="44"/><rect x="54" y="10" width="5" height="44"/><rect x="35" y="27" width="10" height="12" rx="2"/><circle cx="18" cy="54" r="3"/><circle cx="66" cy="53" r="4"/></g>'); }
+};
+function tgTaucher(c){
+  return tgSvg('0 0 66 46', '<g stroke-linecap="round"><path d="M18 24 L5 17 M19 29 L7 33" stroke="#1d2b4f" stroke-width="6"/><path d="M5 17 L0 9 L9 12 Z M7 33 L1 42 L12 37 Z" fill="'+c+'"/><rect x="24" y="12" width="20" height="9" rx="4.5" fill="#cfd8ee"/><ellipse cx="32" cy="27" rx="17" ry="9" fill="#24365f"/><path d="M20 27 h24" stroke="'+c+'" stroke-width="4"/><circle cx="52" cy="23" r="10" fill="#f2c9a1"/><path d="M45 18 q9 -10 17 1" stroke="#24365f" stroke-width="5" fill="none"/><rect x="51" y="19" width="12" height="8" rx="4" fill="'+c+'"/><rect x="53" y="21" width="8" height="4" rx="2" fill="#dff6ff"/><path d="M36 32 q10 8 18 -1" stroke="#24365f" stroke-width="5" fill="none"/></g><g fill="#fff" opacity=".7"><circle cx="60" cy="9" r="2.4"/><circle cx="64" cy="3" r="1.6"/></g>', 'tg-mensch');
+}
+function tgBlasen(n){
+  var h = '<div class="tg-blasen" aria-hidden="true">';
+  for(var i = 0; i < n; i++){
+    var g = 4 + (i * 7) % 13;
+    h += '<i style="left:'+((i * 37) % 100)+'%;width:'+g+'px;height:'+g+'px;animation-duration:'+(9 + (i * 5) % 11)+'s;animation-delay:-'+((i * 13) % 17)+'s;"></i>';
+  }
+  return h + '</div>';
+}
+function tgFarbe(uid, teams){
+  if(teams && teams[uid] != null) return (TEAM_FARBEN[teams[uid]] || TEAM_FARBEN[0]).farbe;
+  return TG_FARBEN[spielHash(String(uid)) % TG_FARBEN.length];
+}
+function wspMeer(rang, alt, teams){
+  var max = Math.max(7000, Math.max.apply(null, [0].concat((rang || []).map(function(r){ return r.p * 10; }))) + 200);
+  var y = function(m){ return 10 + m / max * 80; };
+  var h = '<div class="tg-meer"><div class="tg-strahlen"></div><div class="tg-welle"></div>'+tgBlasen(16);
+  // Tiere in der Tiefe: [Meter, Seite in %, Zeichnung, Breite]
+  [[700, 9, TG_TIERE.fisch('#ffd166'), 52], [950, 14, TG_TIERE.fisch('#ff9f1c'), 34], [1600, 82, TG_TIERE.schildkroete(), 84],
+   [2900, 12, TG_TIERE.qualle(), 44], [3700, 84, TG_TIERE.krake(), 70], [4800, 13, TG_TIERE.angler(), 86], [5900, 74, TG_TIERE.wal(), 150]].forEach(function(t, i){
+    h += '<div class="tg-bewohner" style="top:'+y(t[0]).toFixed(1)+'%;left:'+t[1]+'%;width:'+t[3]+'px;animation-delay:-'+(i * 1.3)+'s;">'+t[2]+'</div>';
   });
+  h += '<div class="tg-grund"></div><div class="tg-schatz" style="top:'+y(7000).toFixed(1)+'%;">'+TG_TIERE.truhe()+'</div>';
+  [1000, 2000, 3000, 4000, 5000, 6000, 7000].forEach(function(m){ h += '<div class="tg-marke" style="top:'+y(m).toFixed(1)+'%;"><span>'+m+' m</span></div>'; });
   var liste = (rang || []).slice().sort(function(a, b){ return a.n.localeCompare(b.n, 'de'); });
+  var viele = liste.length > 8;
+  if(viele) h = h.replace('<div class="tg-meer">', '<div class="tg-meer viele">');
   liste.forEach(function(r, i){
-    var von = alt && alt[r.u] != null ? alt[r.u] : 0;
-    h += '<div class="tg-taucher'+(r.t != null ? ' tg-t'+r.t : '')+(state.user && r.u === state.user.uid ? ' ich' : '')+'" data-top="'+y(r.p * 10).toFixed(1)+'" style="left:'+(11 + (i + 0.5) / liste.length * 78).toFixed(1)+'%;top:'+y(von * 10).toFixed(1)+'%;">'+
-      '<i>🤿</i><b>'+esc(r.n.split(' ')[0])+'</b><small>'+(r.p * 10)+' m</small></div>';
+    var von = alt && alt[r.u] != null ? alt[r.u] : (alt ? 0 : r.p);
+    h += '<div class="tg-taucher'+(state.user && r.u === state.user.uid ? ' ich' : '')+'" data-top="'+y(r.p * 10).toFixed(1)+'" style="left:'+(viele ? 9 + (i + 0.5) / liste.length * 80 : 14 + (i + 0.5) / liste.length * 70).toFixed(1)+'%;--v:'+(viele ? (i % 3) * 34 : 0)+'px;top:'+y(von * 10).toFixed(1)+'%;">'+
+      '<div class="tg-schweb" style="animation-delay:-'+((i * 7) % 11) / 4+'s;">'+tgTaucher(tgFarbe(r.u, teams))+'</div><b>'+esc(r.n.split(' ')[0])+'</b><small>'+(r.p * 10)+' m</small></div>';
   });
   return h + '</div>';
 }
+function tgRangStart(s){
+  // Vor der ersten Auflösung sind alle an der Oberfläche.
+  if(s.rang && s.rang.length) return s.rang;
+  return lspDabei().map(function(a){ return {u:a.uid, n:a.name || '?', p:0}; });
+}
+// Antwort-Karte mit Stufe und Metern
+function tgKarte(z, teams){
+  var w = z.f[0], ok = w.st === 'ok', st = ok ? TG_STUFEN[w.wert] : null;
+  if(w.st === 'leer') return '<div class="tg-karte tg-s-leer"><span class="tg-wer">'+esc(z.name)+'</span><b>–</b><em>0 m</em></div>';
+  return '<button type="button" class="tg-karte tg-s-'+(ok ? w.wert : 'nein')+'" data-lh="'+(ok ? 'nein' : 'ja')+'" data-i="0" data-k="'+mioAttr(w.key)+'" title="Antippen: gilt / gilt nicht">'+
+    '<span class="tg-wer" style="border-color:'+tgFarbe(z.uid, teams)+';">'+esc(z.name)+'</span><b>'+esc(w.txt)+'</b>'+
+    '<i>'+(ok ? st.i+' '+st.n+(w.allein ? ' · einzig!' : '') : '✗ gilt nicht')+'</i><em>'+(ok ? '+'+(w.p * 10) : '0')+' m</em></button>';
+}
 function wspSinken(wurzel){
-  setTimeout(function(){ Array.prototype.forEach.call(wurzel.querySelectorAll('.tg-taucher'), function(d){ d.style.top = d.getAttribute('data-top') + '%'; }); }, 60);
+  setTimeout(function(){ Array.prototype.forEach.call(wurzel.querySelectorAll('.tg-taucher'), function(d){ d.style.top = d.getAttribute('data-top') + '%'; }); }, 350);
 }
 function wspVorher(sp){
   var alt = {};
@@ -27909,7 +27957,7 @@ function wspHHtml(s, sp){
   var h = '<div class="lsp-main wsp-main">', slfA = sp.art === 'slf';
   if(s.phase === 'ende'){
     h += '<div class="lsp-frage">🏆 '+esc(sp.titel || lspArt(s).name)+'<small>'+(s.rang && s.rang.length ? 'Gewonnen hat <b>'+esc(s.rang[0].n)+'</b>' : 'Diesmal hat niemand gepunktet.')+'</small></div>';
-    h += slfA ? lspRangHtml(s.rang, 12) : tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp));
+    h += slfA ? lspRangHtml(s.rang, 12) : tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp), s.teams);
     return h + '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="schluss" type="button">Beenden</button></div></div>';
   }
   if(s.phase === 'rad'){
@@ -27927,7 +27975,8 @@ function wspHHtml(s, sp){
   var kopf = slfA ? '<div class="wsp-buchstabe">'+esc(s.buchstabe)+'</div><div class="wsp-chips"><span>Stadt</span><span>Land</span>'+sp.kats.map(function(k){ return '<span>'+esc(k)+'</span>'; }).join('')+'</div>'
     : '<div class="lsp-kopfzeile">Frage '+s.nr+' / '+s.total+'</div><div class="lsp-frage">'+esc(s.frage)+(s.hilfe ? '<small>'+esc(s.hilfe)+'</small>' : '')+'</div>';
   if(s.phase === 'frage'){
-    h += kopf + '<div class="wsp-timer" id="lspTimer">'+s.sec+'</div><div class="wsp-stand" id="wspStand"></div>';
+    h += kopf + '<div class="'+(slfA ? 'wsp-timer' : 'tg-uhr')+'" id="lspTimer">'+s.sec+'</div><div class="wsp-stand" id="wspStand"></div>';
+    if(!slfA) h += wspMeer(tgRangStart(s), null, s.teams);
     h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="zu" type="button">✋ Runde beenden</button><button class="btn btn-ghost" data-lh="zeigen" type="button">'+(sp.zeigen ? '🙈 Antworten verbergen' : '👁 Antworten zeigen')+'</button></div></div>';
     return h;
   }
@@ -27945,8 +27994,13 @@ function wspHHtml(s, sp){
   }
   // aufgelöst
   var zeilen = wspBewerten(s, sp);
-  h += slfA ? '<div class="lsp-kopfzeile">Buchstabe '+esc(s.buchstabe)+' · Wort antippen = gilt / gilt nicht</div>' : kopf + tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp));
-  h += '<div class="wsp-tab-wrap"><table class="wsp-tab"><thead><tr><th>Name</th>'+(slfA ? sp.cur.kats.map(function(k){ return '<th>'+esc(k)+'</th>'; }).join('') : '<th>Antwort</th><th>Stufe</th>')+'<th>Runde</th><th>Total</th></tr></thead><tbody>';
+  if(!slfA){
+    h += kopf + '<div class="tg-karten'+(zeilen.length > 8 ? ' viele' : '')+'">'+zeilen.slice().sort(function(a, b){ return b.f[0].p - a.f[0].p; }).map(function(z){ return tgKarte(z, s.teams); }).join('')+'</div>' + tgTeamHtml(s.rang) + wspMeer(s.rang, wspVorher(sp), s.teams);
+    if(s.beispiele && s.beispiele.length) h += '<div class="tg-perlen">🐳 Ganz tief wäre auch gewesen: <b>'+esc(s.beispiele.join(', '))+'</b></div>';
+    return h + '<div class="lsp-aktion tg-aktion"><button class="btn btn-primary" data-lh="weiter" type="button">'+(sp.i + 1 >= sp.fragen.length ? '🏁 Auftauchen' : '▶︎ Nächste Frage')+'</button><button class="btn btn-ghost" data-lh="ende" type="button">🏁 Rangliste</button></div></div>';
+  }
+  h += '<div class="lsp-kopfzeile">Buchstabe '+esc(s.buchstabe)+' · Wort antippen = gilt / gilt nicht</div>';
+  h += '<div class="wsp-tab-wrap"><table class="wsp-tab"><thead><tr><th>Name</th>'+sp.cur.kats.map(function(k){ return '<th>'+esc(k)+'</th>'; }).join('')+'<th>Runde</th><th>Total</th></tr></thead><tbody>';
   var tot = {}; (s.rang || []).forEach(function(r){ tot[r.u] = r.p; });
   h += zeilen.map(function(z){
     var zellen = z.f.map(function(w, i){
@@ -27954,11 +28008,9 @@ function wspHHtml(s, sp){
       var gut = w.st === 'ok';
       return '<td><button type="button" class="wsp-zelle '+(gut ? (w.p >= 2 ? 'zwei' : 'eins') : 'nein')+'" data-lh="'+(gut ? 'nein' : 'ja')+'" data-i="'+i+'" data-k="'+mioAttr(w.key)+'"'+(w.grund ? ' disabled title="Falscher Anfangsbuchstabe"' : '')+'>'+esc(w.txt)+' <sup>'+(slfA ? w.p : (gut ? w.p * 10 + ' m' : '✗'))+'</sup></button></td>';
     }).join('');
-    if(!slfA){ var w = z.f[0]; zellen += '<td>'+(w.st === 'ok' ? TG_STUFEN[w.wert].i+' '+TG_STUFEN[w.wert].n+(w.allein ? ' · einzig!' : '') : '–')+'</td>'; }
     return '<tr><th>'+esc(z.name)+'</th>'+zellen+'<td><b>'+(slfA ? z.s : z.s * 10 + ' m')+'</b></td><td>'+(slfA ? (tot[z.uid] || 0) : (tot[z.uid] || 0) * 10 + ' m')+'</td></tr>';
   }).join('');
   h += '</tbody></table></div>';
-  if(!slfA && s.beispiele && s.beispiele.length) h += '<div class="lsp-status lsp-klein">🐳 Ganz tief wäre auch gewesen: <b>'+esc(s.beispiele.join(', '))+'</b></div>';
   h += '<div class="lsp-aktion"><button class="btn btn-primary" data-lh="weiter" type="button">'+(slfA ? '▶︎ Nächster Buchstabe' : sp.i + 1 >= sp.fragen.length ? '🏁 Auftauchen' : '▶︎ Nächste Frage')+'</button>'+
     (slfA ? '<button class="btn btn-ghost" data-lh="neuKat" type="button">🎡 Neue Kategorien</button>' : '')+'<button class="btn btn-ghost" data-lh="ende" type="button">🏁 Rangliste</button></div></div>';
   return h;
@@ -27999,7 +28051,7 @@ function wspSHtml(s, my){
   if(s.phase === 'ende'){
     var mein = (s.rang || []).map(function(r){ return r.u; }).indexOf(ich);
     h += '<div class="lsp-s-gross">'+(mein < 0 ? 'Fertig!' : 'Platz '+(mein + 1)+' von '+s.rang.length)+'</div>';
-    return h + (slfA ? lspRangHtml(s.rang, 10) : tgTeamHtml(s.rang) + wspMeer(s.rang));
+    return h + (slfA ? lspRangHtml(s.rang, 10) : tgTeamHtml(s.rang) + wspMeer(s.rang, null, s.teams));
   }
   if(slfA) h += '<div class="wsp-buchstabe klein">'+esc(s.buchstabe)+'</div>';
   else {
@@ -28017,7 +28069,7 @@ function wspSHtml(s, my){
       if(!my.tj) h += '<button class="btn btn-ghost btn-sm" type="button" data-ls="tipp">💡 Tipp</button><button class="btn btn-ghost btn-sm" type="button" data-ls="zeit">⏱ +10 s</button>';
       else if(my.tj === 'tipp' && my.tjr === s.runde) h += '<span class="wsp-tipp">💡 Eine seltene Antwort beginnt mit «'+esc(s.tipp)+'»</span>';
     }
-    return h + '</div>';
+    return h + (slfA ? '' : wspMeer(tgRangStart(s), null, s.teams)) + '</div>';
   }
   if(s.phase === 'zu') return h + '<div class="lsp-s-gross">Stifte weg!</div><p class="lsp-s-status">Es wird korrigiert …</p>';
   if(!erg) return h + '<p class="lsp-s-status">In dieser Runde warst du nicht dabei.</p>';
@@ -28027,7 +28079,7 @@ function wspSHtml(s, my){
   }).join('')+'</div>';
   var tot = (s.rang || []).filter(function(r){ return r.u === ich; })[0];
   h += '<p class="lsp-s-status">Diese Runde <b>'+(slfA ? erg.s + ' Punkte' : erg.s * 10 + ' m')+'</b>'+(tot ? ' · zusammen <b>'+(slfA ? tot.p + ' Punkte' : tot.p * 10 + ' m')+'</b>' : '')+'</p>';
-  return h + (slfA ? lspRangHtml(s.rang, 5) : tgTeamHtml(s.rang) + wspMeer(s.rang));
+  return h + (slfA ? lspRangHtml(s.rang, 5) : tgTeamHtml(s.rang) + wspMeer(s.rang, null, s.teams));
 }
 function wspSSig(s, my){
   return [s.phase, s.runde, s.frage, (s.kats || []).join(','), my.tj, my.tjr, s.erg ? JSON.stringify(s.erg[state.user.uid] || 0) : '', (s.rang || []).map(function(r){ return r.u + r.p; }).join(',')].join('~');
