@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=a4a09d02d3">
+<link rel="stylesheet" href="app/stil.css?v=9ce232c02a">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,8 +57,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=2aac72ffcb" defer></script>
-<script src="app/neuigkeiten.js?v=5822333036" defer></script>
-<script src="app/spiele-daten.js?v=8231aa01df" defer></script>
+<script src="app/neuigkeiten.js?v=3c0f524d80" defer></script>
+<script src="app/spiele-daten.js?v=55edc10be7" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -27336,7 +27336,7 @@ function lspBeenden(){
 function openLspHost(){
   if(lsp.overlay){ lsp.sig = null; lspPaintHost(); return; }
   var A = lspArt(lsp.spiel);
-  var html = '<div class="kz-bar"><div class="kz-bar-title">'+A.icon+' '+esc(A.name)+' · <span id="lspBarTitel"></span></div><div class="kz-bar-spacer"></div>'+
+  var html = '<div class="kz-bar"><div class="kz-bar-title">'+A.icon+' '+esc(A.name)+'<span id="lspBarTitel"></span></div><div class="kz-bar-spacer"></div>'+
     '<button class="kz-close" id="lspClose" type="button" title="Spiel beenden">✕</button></div><div class="lsp-stage" id="lspStage"></div>';
   lsp.overlay = openOverlay(html, function(){
     if(lsp.unsubAnswers){ lsp.unsubAnswers(); lsp.unsubAnswers = null; }
@@ -27372,9 +27372,15 @@ function openLspHost(){
     else if(sp.art === 'gauntlet') gntHKlick(s, sp, a, b);
     else if(wspIst(sp.art)) wspHKlick(s, sp, a, b);
   });
+  lsp.overlay.el.querySelector('#lspStage').addEventListener('change', function(e){
+    var w = e.target, sp = lsp.spiel;
+    if(!sp || !wspIst(sp.art) || !w.classList.contains('wsp-gleich') || !w.value) return;
+    wspGleich(sp, +w.getAttribute('data-i'), w.getAttribute('data-k'), w.value);
+    lsp.sig = null; lspPaintHost();
+  });
   // Leertaste / Enter = der Hauptknopf der Bühne.
   lsp.taste = function(e){
-    if((e.key !== ' ' && e.code !== 'Space' && e.key !== 'Enter') || e.repeat || modalEl.classList.contains('show')) return;
+    if((e.key !== ' ' && e.code !== 'Space' && e.key !== 'Enter') || e.repeat || modalEl.classList.contains('show') || (e.target && e.target.tagName === 'SELECT')) return;
     if(/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target && e.target.tagName) || '')) return;
     var k = lsp.overlay && lsp.overlay.el.querySelector('.lsp-aktion .btn-primary:not(:disabled)');
     if(k){ e.preventDefault(); k.click(); }
@@ -27387,7 +27393,7 @@ function lspPaintHost(){
   if(!lsp.overlay || !lsp.spiel) return;
   var stage = lsp.overlay.el.querySelector('#lspStage'), s = lsp.session, sp = lsp.spiel;
   if(!stage || !s || s.spielId !== sp.spielId) return;
-  var t = lsp.overlay.el.querySelector('#lspBarTitel'); if(t && t.textContent !== s.titel) t.textContent = s.titel || '';
+  var t = lsp.overlay.el.querySelector('#lspBarTitel'); var tt = s.titel ? ' · ' + s.titel : ''; if(t && t.textContent !== tt) t.textContent = tt;
   var sig = [s.phase, s.runde, s.nr, s.dranUid, (s.raus || []).join(','), s.ok, s.loesung, (s.gezogen || []).length, (s.bingos || []).length, (s.weg || []).join(','), JSON.stringify(s.teams || 0),
     wspIst(sp.art) ? wspHSig(s, sp) : '',
     s.phase === 'lobby' ? lspGemeldet().map(function(a){ return a.uid; }).join(',') + '#' + Object.keys(lsp.aus).join(',') + '#' + lspListe().length : '',
@@ -27532,10 +27538,17 @@ function wspPruefe(sp, i, txt){
   if(sp.art === 'slf' && wNorm(txt).charAt(0) !== sp.cur.buchstabe.toLowerCase()) return {txt:txt, st:'falsch', key:wNorm(txt), grund:'Anfangsbuchstabe'};
   var map = sp.art === 'slf' ? wIndexSlf(sp.cur.kats[i]) : wIndexTauch(sp.cur.f);
   var hit = wFinde(map, sp.art === 'tauch' && sp.cur.f.lang ? wOhneArtikel(txt) : txt.replace(/œ/gi, 'oe'));
-  var key = hit ? hit.id : wNorm(txt), u = sp.urteil[i + '|' + key];
+  var key = hit ? hit.id : wNorm(txt);
+  var gemerkt = (sp.extra || {})[wSlug(sp, i)] || [];
+  // «Gleich wie …»: von der Lehrperson einem anderen Wort zugeordnet (jetzt oder früher) — zählt als dasselbe.
+  if(!hit){
+    var gleich = (sp.gleich || {})[i + '|' + key];
+    if(!gleich) gemerkt.forEach(function(x){ if(x.indexOf(key + '>') === 0) gleich = x.slice(key.length + 1); });
+    if(gleich){ hit = wFinde(map, gleich); key = hit ? hit.id : gleich; }
+  }
+  var u = sp.urteil[i + '|' + key];
   if(u === false) return {txt:txt, st:'falsch', key:key};
   if(hit) return {txt:txt, st:'ok', key:key, wert:hit.wert, wort:hit.wort};
-  var gemerkt = (sp.extra || {})[wSlug(sp, i)] || [];
   if(u === true || gemerkt.indexOf(key) >= 0) return {txt:txt, st:'ok', key:key, wert:2, neu:true};
   return {txt:txt, st:'offen', key:key};
 }
@@ -27618,6 +27631,30 @@ function wspUrteil(sp, i, key, ok){
   if(!ok && sp.extra[wSlug(sp, i)]) sp.extra[wSlug(sp, i)] = sp.extra[wSlug(sp, i)].filter(function(x){ return x !== key; });
   setDoc(kdoc('quizSessions', 'spielwoerter'), {w:w}, {merge:true}).catch(function(err){ console.error(err); });
   sp.v++;
+}
+
+// Ein unbekanntes Wort einem anderen der Runde gleichsetzen: beide teilen sich dann die Punkte.
+function wspGleich(sp, i, key, ziel){
+  sp.gleich = sp.gleich || {};
+  sp.gleich[i + '|' + key] = ziel;
+  var slug = wSlug(sp, i), eintrag = key + '>' + ziel;
+  if(!sp.extra[slug]) sp.extra[slug] = [];
+  sp.extra[slug].push(eintrag);
+  var w = {}; w[slug] = arrayUnion(eintrag);
+  setDoc(kdoc('quizSessions', 'spielwoerter'), {w:w}, {merge:true}).catch(function(err){ console.error(err); });
+  sp.v++;
+}
+// Auswahl «gleich wie …» auf der Prüfkarte: alle anderen Wörter derselben Spalte aus dieser Runde.
+function wspGleichWahl(zeilen, o){
+  var seen = {}, opt = '';
+  zeilen.forEach(function(z){
+    var w = z.f[o.i];
+    if((w.st !== 'ok' && w.st !== 'offen') || w.key === o.key) return;
+    if(!seen[w.key]) seen[w.key] = {txt:w.txt, namen:[]};
+    seen[w.key].namen.push(z.name.split(' ')[0]);
+  });
+  Object.keys(seen).forEach(function(k){ opt += '<option value="'+mioAttr(k)+'">'+esc(seen[k].txt)+' ('+esc(seen[k].namen.join(', '))+')</option>'; });
+  return opt ? '<select class="wsp-gleich" data-i="'+o.i+'" data-k="'+mioAttr(o.key)+'" aria-label="Gleich wie ein anderes Wort"><option value="">= gleich wie …</option>'+opt+'</select>' : '';
 }
 
 /* ---------- Kleines Glücksrad ---------- */
@@ -27750,12 +27787,13 @@ function openSlfLive(){
 function openTauchSetup(){
   if(!wspFortsetzbar()) return;
   var h = '<h3>🤿 Tiefgang</h3><p class="pr-hinweis">Alle bekommen dieselbe Frage und nennen <b>eine</b> Antwort. Je seltener, desto tiefer taucht man. Wer die Antwort als Einzige Person nennt, sinkt noch '+(TG_ALLEIN * 10)+' m weiter.</p><div class="sp-quellen">';
-  TG_TAUCHGAENGE.forEach(function(t, i){
+  // Fremdsprachen zuoberst, der Rest in seiner Reihenfolge
+  TG_TAUCHGAENGE.filter(function(t){ return t.lang; }).concat(TG_TAUCHGAENGE.filter(function(t){ return !t.lang; })).forEach(function(t, i){
     h += '<label class="sp-quelle"><input type="radio" name="tgWahl" value="'+t.id+'"'+(i ? '' : ' checked')+'><span><b>'+t.icon+' '+esc(t.name)+'</b><small>'+esc(t.info)+' · '+t.fragen.length+' Fragen, 7 werden gezogen</small></span></label>';
   });
   h += '</div><div class="pr-grid2"><div><label class="modal-label">Zeit pro Frage</label><select id="tgSec" class="modal-input">'+[25, 35, 45, 60].map(function(x){ return '<option value="'+x+'">'+x+' Sekunden</option>'; }).join('')+'</select></div>';
   h += '<div><label class="modal-label">Teams</label><select id="tgTeams" class="modal-input"><option value="0">Jede Person für sich</option><option value="2">2 Teams</option><option value="3">3 Teams</option><option value="4">4 Teams</option></select></div></div>';
-  h += '<p class="pr-hinweis">Jede Person hat pro Tauchgang einen Joker: 💡 Tipp oder ⏱ 10 Sekunden mehr.</p>';
+  h += '<p class="pr-hinweis">Jede Person hat pro Tauchgang einen Joker: 💡 Tipp oder ⏱ 10 Sekunden mehr.</p><p class="pr-hinweis">Wie selten eine Antwort ist, richtet sich nach gemessenen Worthäufigkeiten (wordfreq: Wikipedia, Untertitel, News, Bücher, Web · CC BY-SA 4.0). Nur «Zahlentiefe» ist von Hand eingestuft.</p>';
   h += '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button><button class="btn btn-primary btn-sm" id="tgOk" type="button">▶︎ Lobby öffnen</button></div>';
   openModal(h, 'modal-wide');
   document.getElementById('modalCancel').addEventListener('click', closeModal);
@@ -27832,6 +27870,11 @@ function wspHKlick(s, sp, a, b){
   else if(a === 'ja' || a === 'nein'){
     wspUrteil(sp, +b.getAttribute('data-i'), b.getAttribute('data-k'), a === 'ja');
     if(s.phase === 'aufgeloest') wspAufloesen(s, sp); else { lspMerken(); lspPaintHost(); }
+  }
+  else if(a === 'alleJa' || a === 'alleNein'){
+    if(s.phase !== 'zu') return;
+    wspOffene(wspBewerten(s, sp)).forEach(function(o){ wspUrteil(sp, o.i, o.key, a === 'alleJa'); });
+    lspMerken(); lspPaintHost();
   }
   else if(a === 'punkte'){ if(s.phase === 'zu' && !lspBusy('auf')) wspAufloesen(s, sp); }
   else if(a === 'weiter'){
@@ -27984,11 +28027,11 @@ function wspHHtml(s, sp){
   if(s.phase === 'zu'){
     h += kopf;
     if(!sp.geprueft) return h + '<div class="lsp-status">'+esc(s.grund || '')+' Antworten werden eingesammelt …</div></div>';
-    var offen = wspOffene(wspBewerten(s, sp));
-    h += '<div class="lsp-status"><b>'+offen.length+'</b> '+(offen.length === 1 ? 'Wort kennt' : 'Wörter kennt')+' die Library nicht. ✓ = gilt (und wird gemerkt).</div><div class="wsp-offen">';
+    var bewertet = wspBewerten(s, sp), offen = wspOffene(bewertet);
+    h += '<div class="lsp-status"><b>'+offen.length+'</b> '+(offen.length === 1 ? 'Wort kennt' : 'Wörter kennt')+' die Library nicht. ✓ = gilt (und wird gemerkt) · «gleich wie» = anders geschrieben, aber dasselbe Wort.</div>'+(offen.length > 1 ? '<div class="lsp-aktion"><button class="btn btn-sm wsp-ja" type="button" data-lh="alleJa">✓ Alle gelten</button><button class="btn btn-sm wsp-nein" type="button" data-lh="alleNein">✗ Alle gelten nicht</button></div>' : '')+'<div class="wsp-offen">';
     h += offen.map(function(o){
       var d = 'data-i="'+o.i+'" data-k="'+mioAttr(o.key)+'"';
-      return '<div class="wsp-wort"><small>'+esc(katName(o.i))+'</small><b>'+esc(o.txt)+'</b><em>'+esc(o.namen.join(', '))+'</em><span><button class="btn btn-sm wsp-ja" type="button" data-lh="ja" '+d+'>✓</button><button class="btn btn-sm wsp-nein" type="button" data-lh="nein" '+d+'>✗</button></span></div>';
+      return '<div class="wsp-wort"><small>'+esc(katName(o.i))+'</small><b>'+esc(o.txt)+'</b><em>'+esc(o.namen.join(', '))+'</em><span><button class="btn btn-sm wsp-ja" type="button" data-lh="ja" '+d+'>✓</button><button class="btn btn-sm wsp-nein" type="button" data-lh="nein" '+d+'>✗</button></span>'+wspGleichWahl(bewertet, o)+'</div>';
     }).join('') || '<div class="lsp-status">Alles entschieden.</div>';
     return h + '</div><div class="lsp-aktion"><button class="btn btn-primary" data-lh="punkte" type="button">Punkte zeigen'+(offen.length ? ' (offene zählen nicht)' : '')+'</button></div></div>';
   }

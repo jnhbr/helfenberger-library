@@ -341,7 +341,7 @@ async function bis(fn, text, ms){
     const sp3 = s.kats;
     const eingabe = [
       [stadtA, wort('Land', B), wort(sp3[0], B), wort(sp3[1], B), B + 'qqxw'],
-      [stadtA, wort('Land', B), '', '', ''],
+      [stadtA, wort('Land', B), '', '', B + 'zzvvk'],
       [stadtB, B === 'A' ? 'Bbb' : 'Aaa', '', '', '']];   // zweites Wort: sicher falscher Anfangsbuchstabe
     for(let i = 0; i < 3; i++) for(let j = 4; j >= 0; j--) if(eingabe[i][j]) await alle[i].fill('[data-wf="' + j + '"]', eingabe[i][j]);
     await warte(lp, 1500);
@@ -357,14 +357,17 @@ async function bis(fn, text, ms){
     await lp.screenshot({ path: SHOT + 'slf-lp-frage.png' }); await sus.anna.screenshot({ path: SHOT + 'slf-sus-frage.png' });
     await lp.click('[data-lh="zu"]');
     await lp.waitForSelector('[data-lh="punkte"]');
-    ok((await lp.$$eval('.wsp-wort', e => e.length)) === 1, 'Nur das unbekannte Wort muss geprüft werden');
+    ok((await lp.$$eval('.wsp-wort', e => e.length)) === 2, 'Nur die unbekannten Wörter müssen geprüft werden');
     await lp.screenshot({ path: SHOT + 'slf-lp-pruefen.png' });
+    ok((await lp.$$eval('[data-lh="alleJa"], [data-lh="alleNein"]', e => e.length)) === 2, 'Bei mehreren offenen Wörtern gibt es «Alle ✓ / Alle ✗»');
+    await lp.selectOption('.wsp-gleich[data-k="' + (B + 'zzvvk').toLowerCase() + '"]', (B + 'qqxw').toLowerCase());
+    await bis(async () => (await lp.$$eval('.wsp-wort', e => e.length)) === 1, 'beide Schreibweisen auf einer Karte');
     await lp.click('.wsp-ja');
     await lp.click('[data-lh="punkte"]');
     s = await bis(async () => { const x = await sess('spiel'); return x.phase === 'aufgeloest' && x; }, 'SLF aufgelöst');
     const e = s.erg;
     ok(e.u_anna.f[0].p === 1 && e.u_ben.f[0].p === 1 && e.u_cem.f[0].p === (stadtB === stadtA ? 1 : 2), 'Punkte Stadt: gleiches Wort 1, einziges Wort 2 (' + [e.u_anna.f[0].p, e.u_ben.f[0].p, e.u_cem.f[0].p] + ')');
-    ok(e.u_anna.f[4].p === 2 && e.u_anna.f[2].st !== 'falsch' && e.u_ben.f[2].p === 0 && e.u_cem.f[1].p === 0, 'Angenommenes Wort 2, leer 0, falscher Anfangsbuchstabe 0');
+    ok(e.u_anna.f[4].p === 1 && e.u_ben.f[4].p === 1 && e.u_anna.f[2].st !== 'falsch' && e.u_ben.f[2].p === 0 && e.u_cem.f[1].p === 0, '«Gleich wie» zugeordnet: beide 1 Punkt · leer 0, falscher Anfangsbuchstabe 0');
     await bis(async () => !!(await sus.anna.$('.wsp-meins')), 'Ergebnis auf dem Gerät');
     await warte(lp, 1500);
     await lp.screenshot({ path: SHOT + 'slf-lp-ergebnis.png' }); await sus.anna.screenshot({ path: SHOT + 'slf-sus-ergebnis.png' });
