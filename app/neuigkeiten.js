@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-14-speichern', datum:'2026-12-14', fuer:'alle', text:'💾 Speichern verbessert: Ein Gerät mit altem Stand überschreibt neuere Einträge nicht mehr. Ohne Internet bleibt deine Arbeit auf dem Gerät und wird später nachgereicht. Erscheint eine Speicher-Warnung, lass die Library kurz mit Internet offen.'},
   {id:'2026-12-10-material-verschieben', datum:'2026-12-10', fuer:'lehrer', text:'Material und Bestellungen: Beim Bearbeiten gibt es jetzt «In anderen Schrank stellen», damit lässt sich ein Eintrag mit einer Auswahl in einen anderen Schrank verschieben.'},
   {id:'2026-12-10-bestellen-lager', datum:'2026-12-10', fuer:'lehrer', text:'🛒 Bestellliste: Steht ein Posten schon im Bestand, fragt die Library vorher «Wir haben das noch im Lager – aufgebraucht?» (ersetzen, zusätzlich bestellen oder nicht nötig).'},
   {id:'2026-12-10-material-standorte', datum:'2026-12-10', fuer:'lehrer', text:'🗺️ Material: Standorte heissen jetzt wie auf dem Raumplan (Schrank 1–12, A–α). «Wo ist das?» lässt den Schrank auf dem Plan aufleuchten. Im Bestand einmal «Neuen Stand übernehmen» drücken.'},

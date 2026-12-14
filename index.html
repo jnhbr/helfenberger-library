@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=18d24365ad" defer></script>
+<script src="app/neuigkeiten.js?v=c56df9c3fb" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -16402,10 +16402,14 @@ function gleichStand(a, b){
 }
 function setBase(rid, json){ try{ if(json && json.length < 300000) lsSet(LIB_PREFIX+'base_'+rid, json); else lsDel(LIB_PREFIX+'base_'+rid); }catch(e){} }
 function getBase(rid){ try{ var r = lsGet(LIB_PREFIX+'base_'+rid); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
+// SVA-Stände gehören nur ihrer eigenen Seite (14.12.2026): Lief sie einmal neben einer anderen Übung (zweiter Tab), hing
+// sva_mp_v1 danach auch an z. B. einem Diktat und holte von dort einen alten Journalstand aufs Gerät zurück.
+var SVA_SCHLUESSEL = {sva_mp_v1:'sva_projekt', sva_dw_v1:'sva_werkstatt'};
+function svaFremd(k, rid){ return Object.prototype.hasOwnProperty.call(SVA_SCHLUESSEL, k) && SVA_SCHLUESSEL[k] !== rid; }
 function applyRemoteStore(keys, store, base){
   var behalten = false;
   keys.forEach(function(k){
-    if(k.indexOf(LIB_PREFIX) === 0) return;
+    if(k.indexOf(LIB_PREFIX) === 0 || svaFremd(k, syncState.resourceId)) return;
     if(Object.prototype.hasOwnProperty.call(store, k)){
       var lok = lsGet(k);
       if(base && lok !== null && lok !== store[k] && Object.prototype.hasOwnProperty.call(base, k) && ohneZeit(lok) === ohneZeit(base[k])){ lsSet(k, store[k]); return; }
@@ -16432,6 +16436,7 @@ async function prepareResourceSync(rid){
   // Ansicht als Schüler:in: deren Übungsstand nicht in diesen Browser holen
   // (er würde sich sonst mit Jans eigenem Stand vermischen) und nichts hochladen.
   if(!state.user || alsSchueler()){ syncState.baseline = lsSnapshot(); return; }
+  await offenNachreichen(rid);
   var behalten = false;
   try{
     var snap = await getDoc(doc(db,'progress', state.user.uid, 'resources', rid));
@@ -16531,7 +16536,7 @@ function checkLocalChanges(rid){
 }
 
 function buildStorePayload(){
-  var keys = Object.keys(syncState.tracked).sort(), store = {};
+  var keys = Object.keys(syncState.tracked).filter(function(k){ return !svaFremd(k, syncState.resourceId); }).sort(), store = {};
   keys.forEach(function(k){ var v = lsGet(k); if(v !== null) store[k] = v; });
   return { keys: keys, json: JSON.stringify(store) };
 }
@@ -16777,37 +16782,26 @@ async function standTransaktionLauf(ref_, newFields, basisRev){
 }
 
 // basisRev (nur Stand-Schreibvorgänge): letzte Revision, mit der dieses Gerät abgeglichen war → schreibt über standTransaktion.
+// Ein Übungsstand (storeJson) geht NUR per Transaktion in die Cloud (14.12.2026): Der frühere Ersatzweg mit setDoc konnte tagelang
+// in der Offline-Warteschlange liegen und überschrieb dann beim nächsten Start neuere Einträge (SVA-Journal, 11.12.2026).
+// Klappt die Transaktion nicht, bleibt der Stand auf dem Gerät, wird als «offen» gemerkt und später nachgereicht.
 async function writeProgressWithHistory(uid, rid, newFields, basisRev){
   var ref_ = doc(db, 'progress', uid, 'resources', rid);
-  if(newFields.storeJson && typeof basisRev === 'number'){
+  if(newFields.storeJson){
     try{
-      var res = await standTransaktion(ref_, newFields, basisRev);
+      var res = await standTransaktion(ref_, newFields, typeof basisRev === 'number' ? basisRev : 0);
       progressBekannt[uid + '/' + rid] = {data: res.merged, at: Date.now()};
       if(res.zusammen) setLocalRev(rid, 0);   // beim nächsten Öffnen den zusammengeführten Stand holen
-      return;
+      var o = offenLesen(uid, rid);
+      if(o && o.rev <= newFields.storeRev) lsDel(offenKey(uid, rid));
     }catch(e){
-      console.warn('Transaktion nicht möglich (offline?), schreibe wie bisher', e);
+      offenMerken(uid, rid, newFields);
+      throw e;
     }
+    return;
   }
   var before = null, bk = progressBekannt[uid + '/' + rid];
-  if(newFields.storeJson){
-    // Für ALLE Übungen (17.11.2026): ein Übungsstand wird nie ohne frischen Blick auf den Server geschrieben – kein blindes
-    // Überschreiben aus Zwischenspeicher/Offline-Warteschlange. Server nicht erreichbar → nichts schreiben, der Stand bleibt lokal.
-    try{
-      var sv = await getDocFromServer(ref_);
-      before = sv.exists() ? sv.data() : null;
-      if(before && before.storeJson){ newFields = Object.assign({}, newFields, {storeJson: standSchutz(newFields.storeJson, before.storeJson)}); }
-      if(before && before.storeJson && typeof before.storeRev === 'number' && newFields.storeJson !== before.storeJson && !newFields.vorher){
-        newFields = Object.assign({}, newFields, {vorher: {at: Date.now(), rev: before.storeRev, storeJson: before.storeJson}});
-      }
-      if(rid === SVA_PROJ_ID){ newFields = Object.assign({}, newFields); svaVerlaufDazu(newFields, before); }
-      bk = null;
-    }catch(e){
-      console.warn('Übungsstand: Server nicht erreichbar – nicht überschrieben, bleibt lokal bis zum nächsten Speichern', e);
-      return;
-    }
-  }
-  else if(bk && Date.now() - bk.at < PROGRESS_BEKANNT_MS) before = bk.data;
+  if(bk && Date.now() - bk.at < PROGRESS_BEKANNT_MS) before = bk.data;
   else try{
     var snap = await getDoc(ref_);
     before = snap.exists() ? snap.data() : null;
@@ -16824,6 +16818,64 @@ async function writeProgressWithHistory(uid, rid, newFields, basisRev){
     throw err;
   });
 }
+
+// Nicht angekommene Stände: pro Person und Übung der letzte Versuch, auf dem Gerät aufgehoben.
+function offenKey(uid, rid){ return LIB_PREFIX + 'offen_' + uid + '_' + rid; }
+function offenLesen(uid, rid){ try{ var o = JSON.parse(lsGet(offenKey(uid, rid)) || 'null'); return o && o.json ? o : null; }catch(e){ return null; } }
+function offenMerken(uid, rid, f){
+  var json = f.storeJson, alt = offenLesen(uid, rid);
+  if(alt && rid === SVA_PROJ_ID) json = svaMpSchutz(json, alt.json);   // noch nicht angekommene Journaleinträge nie durch einen neueren Versuch ersetzen
+  lsSet(offenKey(uid, rid), JSON.stringify({json: json, keys: f.storeKeys || [], rev: f.storeRev || 0}));
+}
+// Nachreichen: SVA-Projekt wird immer mit dem Cloud-Stand zusammengeführt (nichts geht verloren). Alle anderen Übungen nur,
+// solange seither niemand Neueres gespeichert hat – sonst gilt der neuere Cloud-Stand und der alte Versuch wird verworfen.
+var offenLaeuft = {};
+function offenNachreichen(rid){
+  if(!state.user || alsSchueler() || offenLaeuft[rid]) return Promise.resolve();
+  var uid = state.user.uid, o = offenLesen(uid, rid);
+  if(!o) return Promise.resolve();
+  offenLaeuft[rid] = true;
+  var ref_ = doc(db, 'progress', uid, 'resources', rid);
+  var neuRev = 0, unveraendert = false;
+  var lauf = runTransaction(db, async function(tx){
+    neuRev = 0;
+    var snap = await tx.get(ref_), before = snap.exists() ? snap.data() : null;
+    var alt = before && before.storeJson ? before.storeJson : null, remRev = (before && before.storeRev) || 0, json = o.json, keys = o.keys;
+    if(rid === SVA_PROJ_ID){ if(alt) json = svaMpSchutz(json, alt); }
+    else if(remRev >= o.rev && o.json.indexOf(LESEREISE_KEY) < 0) return;   // Lesereise wird pro Station zusammengeführt
+    else if(alt) json = standSchutz(json, alt);
+    if(json === alt) return;
+    var f = {storeJson: json, storeKeys: keys, storeRev: Math.max(Date.now(), remRev + 1), storeAt: serverTimestamp()};
+    if(alt) f.vorher = {at: Date.now(), rev: remRev, storeJson: alt};
+    if(f.vorher && json.length + alt.length > 850000) f.vorher = deleteField();
+    if(rid === SVA_PROJ_ID) svaVerlaufDazu(f, before);
+    var payload = Object.assign({}, f);
+    historyDazu(before, Object.assign({}, before || {}, f), payload);
+    neuRev = f.storeRev; unveraendert = json === o.json;
+    tx.set(ref_, payload, {merge:true});
+  });
+  return new Promise(function(fertig){
+    var t = setTimeout(ende, 8000);
+    function ende(){ clearTimeout(t); offenLaeuft[rid] = false; fertig(); }
+    lauf.then(function(){
+      var jetzt = offenLesen(uid, rid);
+      if(jetzt && jetzt.rev === o.rev) lsDel(offenKey(uid, rid));
+      delete progressBekannt[uid + '/' + rid];
+      if(neuRev && unveraendert && localRev(rid) === o.rev) setLocalRev(rid, neuRev);   // eigener Stand: nicht als «anderes Gerät» zurückladen
+      ende();
+    }, function(e){ console.warn('Offener Übungsstand noch nicht nachgereicht', e); ende(); });
+  });
+}
+// Alles Offene dieser Person nachreichen.
+function offenAlleNachreichen(){
+  if(!state.user || document.visibilityState === 'hidden') return;
+  var vor = LIB_PREFIX + 'offen_' + state.user.uid + '_', rids = [];
+  try{ for(var i=0;i<localStorage.length;i++){ var k = localStorage.key(i); if(k && k.indexOf(vor) === 0) rids.push(k.slice(vor.length)); } }catch(e){}
+  rids.forEach(function(rid){ offenNachreichen(rid); });
+}
+window.addEventListener('online', offenAlleNachreichen);
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') offenAlleNachreichen(); });
+setInterval(offenAlleNachreichen, 30000);
 
 // Wurde der Stand beim Öffnen nur aus dem Zwischenspeicher gelesen (Handy: schwaches Netz), blieb remoteOk bei
 // Schüler:innen für immer false – es wurde nie etwas gespeichert (SVA-Grobkonzept, 02.11.2026). Jetzt: beim Server
@@ -16874,8 +16926,8 @@ function writeStore(rid){
     storeAt: serverTimestamp()
   }, basis).catch(function(err){
     console.error('Stand konnte nicht gespeichert werden', err);
-    syncState.lastWritten = null;   // beim nächsten Versuch erneut schreiben
-    if(String(rid).indexOf('sva_') === 0) toast('⚠️ Speichern in der Library hat nicht geklappt – dein Text bleibt auf diesem Gerät. Es wird erneut versucht.', 'fehler');
+    if(!offenLesen(state.user.uid, rid)) syncState.lastWritten = null;   // sonst reicht offenNachreichen den Stand nach (mit altem Zeitstempel)
+    if(Date.now() - serverPruefung.hinweisAm > 60000 && document.visibilityState !== 'hidden'){ serverPruefung.hinweisAm = Date.now(); toast('⚠️ Speichern in der Library hat nicht geklappt – dein Text bleibt auf diesem Gerät. Es wird erneut versucht.', 'fehler'); }
   });
 }
 
@@ -17585,7 +17637,7 @@ function libFensterZu(rid){
 function libFensterAlleZu(){ Object.keys(libFensterListe).forEach(libFensterZu); }
 function libFensterSpeichern(f){
   if(!state.user || alsSchueler()) return;
-  var keys = Object.keys(f.tracked).sort(), store = {};
+  var keys = Object.keys(f.tracked).filter(function(k){ return !svaFremd(k, f.rid); }).sort(), store = {};
   keys.forEach(function(k){ var v = lsGet(k); if(v !== null) store[k] = v; });
   var json = JSON.stringify(store);
   if(!keys.length || json === f.lastWritten) return;
@@ -17600,7 +17652,7 @@ function libFensterSpeichern(f){
   f.lastWritten = json;
   f.lastWriteAt = Date.now();
   writeProgressWithHistory(state.user.uid, f.rid, {storeJson:json, storeKeys:keys, storeRev:rev, storeAt:serverTimestamp()}, basis)
-    .catch(function(err){ console.error('Stand (Fenster) konnte nicht gespeichert werden', err); f.lastWritten = null; });
+    .catch(function(err){ console.error('Stand (Fenster) konnte nicht gespeichert werden', err); if(!offenLesen(state.user.uid, f.rid)) f.lastWritten = null; });
 }
 function libFensterPlanen(f){
   if(f.writeTimer) return;
