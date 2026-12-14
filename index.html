@@ -56,8 +56,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
-<script src="app/daten.js?v=efc313d592" defer></script>
-<script src="app/neuigkeiten.js?v=c26af7f3a3" defer></script>
+<script src="app/daten.js?v=2aac72ffcb" defer></script>
+<script src="app/neuigkeiten.js?v=5822333036" defer></script>
 <script src="app/spiele-daten.js?v=8231aa01df" defer></script>
 <script type="module">
 import {
@@ -32079,13 +32079,15 @@ function enEigenesLoeschen(s){
    (KZ_BEREICHE) sind fest; verschoben wird innerhalb eines Bereichs, die
    gespeicherte Reihenfolge bleibt eine einzige Liste über alle Kacheln. */
 var KZ_BEREICHE = [
-  { id:'live',   titel:'📡 Live mit der Klasse', hint:'auf den Geräten der Schüler:innen' },
+  { id:'live',   titel:'📡 Live mit der Klasse', hint:'am Beamer und auf den Geräten der Klasse' },
   { id:'spiele', titel:'🎮 Spiele',               hint:'📱 = auf den Geräten der Klasse · 📽️ = nur am Beamer, in Teams' },
-  { id:'beamer', titel:'🎲 Am Beamer',            hint:'Zufall, Gruppen und Ruhe' },
   { id:'material', titel:'🗃️ Material & Prüfungen', hint:'vorbereiten und ablegen' },
   { id:'orga',   titel:'🧑‍🏫 Organisation',       hint:'Plätze, Ämtli, Abgaben, Räume' }
 ];
 var KZ_TILES = [
+  { id:'beamer',  bereich:'live', icon:'⏱',  name:'Ruhephase',           desc:'Countdown, Lärmampel oder 🦒 Stille Safari und wer gerade sprechen darf — in einem Bild.' },
+  { id:'zufall',  bereich:'live', icon:'🎲', name:'Zufall',              desc:'Wer ist dran? (fair — wer oft dran war, kommt seltener), Würfel und Glücksrad.' },
+  { id:'gruppen', bereich:'live', icon:'👥', name:'Gruppen & Partner',    desc:'Paare und Gruppen ziehen, ohne dass immer dieselben zusammenkommen.' },
   { id:'quiz',    bereich:'spiele', icon:'🎮', name:'Klassen-Quiz',        desc:'📱 Live-Quiz auf den Geräten der Klasse, Rangliste am Beamer — einzeln oder in Teams.' },
   { id:'million', bereich:'spiele', icon:'💰', name:'Wer wird Millionär',  desc:'📱 Die Klasse spielt gemeinsam: alle stimmen still am Gerät ab, die Mehrheit entscheidet — bei Gleichstand Stichwahl, dann Veto.' },
   { id:'gauntlet', bereich:'spiele', icon:'🔦', name:'Eins gegen alle',     desc:'📱 Eine Person im Spotlight gegen die ganze Klasse: Die Klasse antwortet zuerst still, dann die Person im Spotlight – mit Jokern. Niemand scheidet aus.' },
@@ -32100,13 +32102,10 @@ var KZ_TILES = [
   { id:'lernphase', bereich:'live', icon:'📚', name:'Lernphase',          desc:'Links siehst du live, wer in der Library ist — wer rausgeht, leuchtet rot. Ohne Sperre.' },
   { id:'fragen',  bereich:'live', icon:'❓', name:'Fragebox',            desc:'Anonyme Fragen der Klasse lesen und beantworten.' },
   { id:'abstimmung', bereich:'live', icon:'🗳️', name:'Abstimmungen',      desc:'Über mehrere Klassen oder Jahrgänge abstimmen — Auswertung pro Klasse, auch als Excel.' },
-  { id:'beamer',  bereich:'beamer', icon:'⏱',  name:'Ruhephase',           desc:'Countdown, Lärmampel oder 🦒 Stille Safari und wer gerade sprechen darf — in einem Bild.' },
-  { id:'zufall',  bereich:'beamer', icon:'🎲', name:'Zufall',              desc:'Wer ist dran? (fair — wer oft dran war, kommt seltener), Würfel und Glücksrad.' },
   { id:'slf',     bereich:'spiele', icon:'🌍', name:'Stadt Land Fluss',    desc:'📱 Auf den Laptops mit Auto-Korrektur oder 📽️ nur am Beamer: Buchstabenrad, Kategorien, Sanduhr, STOPP.' },
   { id:'tauch',   bereich:'spiele', icon:'🤿', name:'Tiefgang',            desc:'📱 Alle nennen eine Antwort – je seltener, desto tiefer taucht man. Mit Teams und Joker.' },
   { id:'duell',   bereich:'spiele', icon:'📊', name:'Daten-Duell',         desc:'📽️ Welches Land hat mehr …? Echte Zahlen zu Einwohnern, Fläche, Lebenserwartung, CO₂ … – zwei Teams, drei Stufen.' },
   { id:'energizer', bereich:'spiele', icon:'⚡', name:'Energizer',          desc:'📽️ Über 60 Aktivierungsspiele mit Timer und Spielhelfern – Bewegung, Kopf, Ruhe und mit Unterrichtsinhalt.' },
-  { id:'gruppen', bereich:'beamer', icon:'👥', name:'Gruppen & Partner',    desc:'Paare und Gruppen ziehen, ohne dass immer dieselben zusammenkommen.' },
   { id:'material', bereich:'material', icon:'🗃️', name:'Unterrichtsmaterial', desc:'Quizze, Karteikarten, Wortwolken und Blitzumfragen – nach Fach und Ordner abgelegt, auch im Fach verlinkt.' },
   { id:'karten',  bereich:'material', icon:'🗂️', name:'Karteikarten',         desc:'Kartensets pro Fach anlegen — die Klasse übt sie mit fünf Leitner-Boxen.' },
   { id:'bestellungen', bereich:'orga', icon:'🧪', name:'Material und Bestellungen', desc:'Bestellliste mit Bachmann-Katalogsuche und der Bestand von Bio- und Chemiezimmer: suchen, Gefahrstoffe, Standorte.' },
@@ -32122,9 +32121,14 @@ var KZ_TILES = [
 // Bildsymbole der Klassenzimmer-Kacheln (assets/icons/kz-<id>.webp); drei teilen sich ein Bild mit anderen Stellen.
 var KZ_BILD = { bestellungen:'kz-material-bestellungen', fragen:'nav-fragebox', aemtli:'nav-aemtli', pruefung:'kal-pruefung' };
 function kzIcon(t){ return bildIconHtml(KZ_BILD[t.id] || 'kz-'+t.id, t.icon, 56); }
+var KZ_VORNE = ['beamer', 'zufall', 'gruppen'];
 function kzReihenfolge(){
   layoutAusCache();
-  return ordneNach(KZ_TILES.map(function(t){ return t.id; }), layout.ordnung.klassenzimmer);
+  var r = ordneNach(KZ_TILES.map(function(t){ return t.id; }), layout.ordnung.klassenzimmer);
+  // 14.12.2026: «Am Beamer» ging in «Live mit der Klasse» auf. Ältere eigene Anordnungen
+  // zeigen die drei Werkzeuge zuoberst, bis neu angeordnet wird (dann gilt ordnung.kzStand).
+  if(!layout.ordnung.kzStand) r = KZ_VORNE.concat(r.filter(function(id){ return KZ_VORNE.indexOf(id) < 0; }));
+  return r;
 }
 function kzSichtbar(){
   return kzReihenfolge().map(function(id){ return KZ_TILES.find(function(t){ return t.id === id; }); })
@@ -49885,6 +49889,7 @@ function sortSpeichern(cont){
   var bisher = gruppe === 'kacheln' ? kachelnReihenfolge(layoutIstLehrer()) : gruppe === 'klassenzimmer' ? kzReihenfolge() : ordneNach(dom, layout.ordnung[gruppe]);
   // Ausgeblendete (nicht im DOM) behalten ihren Platz relativ zu den Nachbarn.
   layout.ordnung[gruppe] = ordneNach(bisher, dom);
+  if(gruppe === 'klassenzimmer') layout.ordnung.kzStand = ['2'];
   layoutSave();
 }
 
