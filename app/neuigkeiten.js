@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-15-feldbrief-linien', datum:'2026-12-15', fuer:'alle', text:'✉️ Feldpostbrief: Die Schrift steht in der Online-Prüfung wieder auf den Linien des Briefbogens.'},
   {id:'2026-12-15-pruefung-darkmode', datum:'2026-12-15', fuer:'alle', text:'🌙 Online-Prüfung: Auch bei eingeschaltetem Darkmode sieht sie jetzt genau gleich aus wie sonst, und alle Felder sind gut lesbar.'},
   {id:'2026-12-14-kz-live-beamer', datum:'2026-12-14', fuer:'lehrer', text:'🏫 Klassenzimmer: «Am Beamer» und «Live mit der Klasse» sind jetzt ein Bereich zuoberst. ⏱ Ruhephase, 🎲 Zufall und 👥 Gruppen & Partner stehen vorne.'},
   {id:'2026-12-14-tiefgang', datum:'2026-12-14', fuer:'alle', text:'🤿 Neues Spiel «Tiefgang»: Nenne eine Antwort – je seltener, desto tiefer tauchst du. Und 🌍 Stadt Land Fluss spielt ihr jetzt direkt auf dem Laptop, mit automatischer Korrektur.'},
