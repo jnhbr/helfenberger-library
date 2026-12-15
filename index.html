@@ -16723,11 +16723,19 @@ function svaVerlaufDazu(f, before){
   while(v.length && summe() + f.storeJson.length > 600000) v.shift();
   f.verlauf = v;
 }
+// Hängt die Firestore-Verbindung (lange offener Tab, Netzwechsel, Gerät aus dem Ruhezustand), laufen Transaktionen ins Zeitlimit,
+// obwohl das Netz da ist (15.12.2026, Chiara/Kyrylo G3a). Dann die Verbindung einmal neu aufbauen – höchstens alle 60 s.
+var verbindungNeuAm = 0;
+function verbindungErneuern(){
+  if(Date.now() - verbindungNeuAm < 60000 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  verbindungNeuAm = Date.now();
+  disableNetwork(db).then(function(){ return enableNetwork(db); }).catch(function(e){ console.warn('Verbindung erneuern', e); });
+}
 function standTransaktion(ref_, newFields, basisRev){
   var lauf = standTransaktionLauf(ref_, newFields, basisRev);
   lauf.catch(function(){});
   return new Promise(function(ok, fehl){
-    var t = setTimeout(function(){ var z = new Error('Transaktion Zeitlimit'); z.zeitlimit = true; z.lauf = lauf; fehl(z); }, 15000);
+    var t = setTimeout(function(){ var z = new Error('Transaktion Zeitlimit'); z.zeitlimit = true; z.lauf = lauf; verbindungErneuern(); fehl(z); }, 15000);
     lauf.then(function(r){ clearTimeout(t); ok(r); }, function(e){ clearTimeout(t); fehl(e); });
   });
 }
