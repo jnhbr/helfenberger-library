@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-15-pruefung-darkmode', datum:'2026-12-15', fuer:'alle', text:'🌙 Online-Prüfung: Auch bei eingeschaltetem Darkmode sieht sie jetzt genau gleich aus wie sonst, und alle Felder sind gut lesbar.'},
   {id:'2026-12-14-kz-live-beamer', datum:'2026-12-14', fuer:'lehrer', text:'🏫 Klassenzimmer: «Am Beamer» und «Live mit der Klasse» sind jetzt ein Bereich zuoberst. ⏱ Ruhephase, 🎲 Zufall und 👥 Gruppen & Partner stehen vorne.'},
   {id:'2026-12-14-tiefgang', datum:'2026-12-14', fuer:'alle', text:'🤿 Neues Spiel «Tiefgang»: Nenne eine Antwort – je seltener, desto tiefer tauchst du. Und 🌍 Stadt Land Fluss spielt ihr jetzt direkt auf dem Laptop, mit automatischer Korrektur.'},
   {id:'2026-12-14-tiefgang-lp', datum:'2026-12-14', fuer:'lehrer', text:'🎮 Unter Klassenzimmer › Spiele: «Stadt Land Fluss» (Laptops: Rad oder Liste, 0/1/2 Punkte, Unbekanntes prüfst du, Vollbild-Sperre mit 🔓 Entsperren) und neu «Tiefgang» mit Tauchgängen auch auf Englisch, Französisch, Italienisch und Spanisch, Teams und Joker (Englisch und Französisch je 100 Fragen, Seltenheit nach gemessenen Worthäufigkeiten). Beim Prüfen kannst du anders Geschriebenes einem Wort zuordnen oder alle auf einmal werten. Neu auch: eine Papiervorlage für Stadt Land Fluss zum Ausdrucken (leer oder ausgefüllt).'},

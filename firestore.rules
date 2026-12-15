@@ -68,6 +68,7 @@ rules_version = '2';
 //                                                       Lösungen), bilder, status: entwurf|offen|beendet, resultateFrei,
 //                                                       punkteFuer6, rundung, fach, gewicht} Online-Prüfung (Prüfungsmodus)
 //   pruefungen/{id}/intern/loesung                  -> {loesungen:{frageId:{typ, loesung, anzeige, punkte}}} NUR Lehrperson
+//   pruefungen/{id}/nachher/{uid}                   -> {drin, ts} 📚 nach der Abgabe noch in der Library? (Anzeige für die Lehrperson)
 //   pruefungen/{id}/teilnahmen/{uid}                -> {status: laeuft|gesperrt|abgegeben, aktiv, antworten, verstoesse,
 //                                                       punkte, max, details}. Die Person schreibt nur, solange
 //                                                       status == 'laeuft' — entsperren kann nur die Lehrperson.
@@ -413,6 +414,18 @@ service cloud.firestore {
             && request.resource.data.status in ['laeuft', 'gesperrt', 'abgegeben']
             && teilnahmeFelderOk(klasse, pruefungId));
           // Separat, siehe oben: bei einem delete ist request.resource null.
+          allow delete: if lehrerVoll();
+        }
+
+        // 📚 Nach der Abgabe: Lebenszeichen «noch in der Library?» (nur Anzeige für die Lehrperson).
+        // Nur die eigene Person, nur {drin, ts}, nur wenn sie die Prüfung schon abgegeben hat.
+        match /nachher/{uid} {
+          allow read: if darfAuswerten();
+          allow create, update: if isOwner(uid) && (inKlasse(klasse) || inGruppeVon(klasse))
+            && request.resource.data.keys().hasOnly(['drin', 'ts'])
+            && request.resource.data.drin is bool
+            && get(/databases/$(database)/documents/klassen/$(klasse)/pruefungen/$(pruefungId)/teilnahmen/$(uid)).data.status == 'abgegeben';
+          // Separat: bei einem delete ist request.resource null.
           allow delete: if lehrerVoll();
         }
 

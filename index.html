@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=9ce232c02a">
+<link rel="stylesheet" href="app/stil.css?v=b761e8c07c">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=2aac72ffcb" defer></script>
-<script src="app/neuigkeiten.js?v=3c0f524d80" defer></script>
+<script src="app/neuigkeiten.js?v=20572b2d06" defer></script>
 <script src="app/spiele-daten.js?v=55edc10be7" defer></script>
 <script type="module">
 import {
@@ -36558,6 +36558,7 @@ var pruef = {
   unsub:null, list:[],
   mineUnsubs:{}, mine:{},     // Schüler:in: eigene Teilnahme je Prüfung
   teilUnsubs:{}, teil:{},     // Lehrperson: alle Teilnahmen je Prüfung
+  nachher:{},                 // Lehrperson: Library-Anwesenheit nach der Abgabe je Prüfung {pid:{uid:{drin, ts}}}
   geladen:false,              // erster Snapshot der Prüfungsliste ist da
   sess:null,                  // laufende Prüfung auf DIESEM Gerät
   monTimer:null, lockSig:'',
@@ -36627,6 +36628,8 @@ function pruefCol(){ return kcol('pruefungen'); }
 function pruefKl(pid){ return (pruef.klasseVon && pruef.klasseVon[pid]) || state.klasse; }
 function pruefRef(id){ return doc(db, 'klassen', pruefKl(id), 'pruefungen', id); }
 function teilCol(pid){ return collection(db, 'klassen', pruefKl(pid), 'pruefungen', pid, 'teilnahmen'); }
+function nachherCol(pid){ return collection(db, 'klassen', pruefKl(pid), 'pruefungen', pid, 'nachher'); }
+function nachherRef(pid, uid){ return doc(db, 'klassen', pruefKl(pid), 'pruefungen', pid, 'nachher', uid); }
 function teilRef(pid, uid){ return doc(db, 'klassen', pruefKl(pid), 'pruefungen', pid, 'teilnahmen', uid); }
 function loesRef(pid){ return doc(db, 'klassen', pruefKl(pid), 'pruefungen', pid, 'intern', 'loesung'); }
 function pruefArt(p){ return p.art || 'nativ'; }
@@ -37002,6 +37005,46 @@ function pruefImWarteraum(pid, uid){
   if(Date.now() - (w.empf || 0) > 3 * PRUEF_WARTE_MS) return null;
   return w;
 }
+/* ---------- 📚 Nach der Abgabe: ist die Person noch in der Library? ----------
+   Wer fertig ist, aber die Prüfung noch läuft, meldet alle 20 s (und bei jedem Wechsel)
+   klassen/{k}/pruefungen/{id}/nachher/{uid} = {drin, ts}. Die Lehrperson sieht das neben «abgegeben»
+   (wie in der Lernphase): grün = Library im Vordergrund, rot = anderes Fenster/Programm oder zu.
+   Nur eine Anzeige, niemand wird gesperrt. */
+var NACHHER_HB_MS = 20000, NACHHER_STALE_MS = 65000;
+var nachherLetzt = {};
+function pruefNachherMelden(erzwingen){
+  if(!state.user || !state.profile || pruefIstLehrer() || isLeitung() || alsSchueler()) return;
+  if(pruef.sess) return;   // schreibt gerade selbst eine Prüfung
+  var drin = lphImFenster();
+  (pruef.list || []).forEach(function(p){
+    var t = pruef.mine[p.id];
+    if(p.status !== 'offen' || !t || t.status !== 'abgegeben') return;
+    var l = nachherLetzt[p.id];
+    if(!erzwingen && l && l.drin === drin && Date.now() - l.at < NACHHER_HB_MS - 1000) return;
+    nachherLetzt[p.id] = {drin:drin, at:Date.now()};
+    setDoc(nachherRef(p.id, state.user.uid), {drin:drin, ts:serverTimestamp()}).catch(function(err){
+      if(!(err && err.code === 'permission-denied')) console.warn('Anwesenheit melden', err && err.code);
+    });
+  });
+}
+var nachherT = null;
+function pruefNachherStart(){
+  if(nachherT) return;
+  nachherT = setInterval(function(){ pruefNachherMelden(false); }, NACHHER_HB_MS);
+  var kurz = function(){ clearTimeout(pruefNachherStart.d); pruefNachherStart.d = setTimeout(function(){ pruefNachherMelden(false); }, 400); };
+  document.addEventListener('visibilitychange', kurz);
+  window.addEventListener('focus', kurz);
+  window.addEventListener('blur', kurz);
+}
+function pruefNachherHtml(p, t, uid){
+  if(!t || t.status !== 'abgegeben' || p.status !== 'offen') return '';
+  var n = (pruef.nachher[p.id] || {})[uid], ts = n ? pruefMs(n.ts) : 0;
+  if(!n) return '<div class="pr-nachher nix" title="Noch keine Meldung der Library seit der Abgabe">⚪ Library: noch keine Meldung</div>';
+  var alt = Date.now() - ts > NACHHER_STALE_MS, zeit = new Date(ts).toLocaleTimeString('de-CH', {hour:'2-digit', minute:'2-digit'});
+  if(alt) return '<div class="pr-nachher raus" title="Letzte Meldung '+zeit+'">🔴 Library zu oder keine Verbindung (seit '+zeit+')</div>';
+  return n.drin ? '<div class="pr-nachher drin">🟢 in der Library</div>'
+    : '<div class="pr-nachher raus" title="Letzte Meldung '+zeit+'">🔴 nicht in der Library – anderes Fenster/Programm</div>';
+}
 function syncPruefTeilWatchers(){
   syncPruefWarteWatchers();
   var teacher = pruefIstLehrer();
@@ -37022,16 +37065,26 @@ function syncPruefTeilWatchers(){
   Object.keys(want).forEach(function(id){
     if(unsubs[id]) return;
     if(teacher){
-      unsubs[id] = onSnapshot(teilCol(id), function(snap){
+      var u1 = onSnapshot(teilCol(id), function(snap){
         var m = {};
         snap.forEach(function(d){ m[d.id] = Object.assign({uid:d.id}, d.data()); });
         pruef.teil[id] = m;
         updatePruefungBanner();
         pruefRefreshTeacherView();
       }, function(err){ console.error('Teilnahmen-Listener', err); });
+      // 📚 Wer nach der Abgabe noch in der Library ist (Anzeige, nur Lehrperson).
+      var u2 = onSnapshot(nachherCol(id), function(snap){
+        var m = {};
+        snap.forEach(function(d){ m[d.id] = d.data(); });
+        pruef.nachher[id] = m;
+        pruefRefreshTeacherView();
+      }, function(err){ console.warn('Anwesenheit-Listener', err && err.code); });
+      unsubs[id] = function(){ u1(); u2(); delete pruef.nachher[id]; };
     } else {
+      pruefNachherStart();
       unsubs[id] = onSnapshot(teilRef(id, state.user.uid), function(snap){
         pruef.mine[id] = snap.exists() ? snap.data() : null;
+        pruefNachherMelden(true);
         updatePruefungBanner();
         pruefStudentUpdate();
       }, function(err){ console.error('Teilnahme-Listener', err); });
@@ -37376,7 +37429,8 @@ function pruefWaechterAn(){
     if(sebAktiv()){ s.missed = 0; return; }
     // hasFocus() ist auch true, solange der Fokus im Prüfungs-iframe liegt.
     if(document.hasFocus()){ s.missed = 0; return; }
-    if(++s.missed >= 2) pruefVerstoss('Anderes Fenster oder Programm geöffnet');
+    // 15.12.2026: 4 × 0,5 s = 2 s statt 1 s: kurze Fokus-Aussetzer (Stift-Geste, Mitteilung) sperren nicht mehr (Jan, Moritz G3b).
+    if(++s.missed >= 4) pruefVerstoss('Anderes Fenster oder Programm geöffnet');
   }, 500);
   s.beat = setInterval(function(){
     if(pruef.sess === s) updateDoc(teilRef(s.pid, state.user.uid), {lebt:serverTimestamp(), aktiv:true}).catch(function(){});
@@ -41381,7 +41435,7 @@ function pruefMonitorKoerper(p, teil, roster, anzahl){
       : (p.diktat ? (t.beantwortet || 0)+' Wörter geschrieben' : pruefArt(p) === 'tippen' ? (t.beantwortet || 0)+' Zeichen getippt' : (t.beantwortet || 0)+' / '+anzahl+' beantwortet') + (pruefFrist(p, t, r.uid) ? ' · ⏱ ' + (pruefZeitUm(p, t, r.uid) ? 'Zeit um' : Math.ceil((pruefFrist(p, t, r.uid) - Date.now()) / 60000) + ' Min. übrig') + (pruefZuschlag(p, r.uid) ? ' (♿ +' + pruefZuschlag(p, r.uid) + ' %)' : '') : '');
     var vs = t && t.verstoesse && t.verstoesse.length ? ' · <span class="pr-vs" title="'+esc(t.verstoesse.map(function(v){ return new Date(v.at).toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'})+' '+v.grund; }).join('\n'))+'">⚠️ '+t.verstoesse.length+'× verlassen</span>' : '';
     var sebMark = !t ? '' : t.seb ? ' <span title="im Safe Exam Browser">🛡️</span>' : p.seb ? ' <small class="pr-vs">⚠️ ohne SEB</small>' : '';
-    h += '<div class="pr-zeile '+st.cls+'"><div class="pr-name">'+esc(r.name)+sebMark+pruefSpracheMark(t)+(pruefDiffFuer(p, r.uid) != null ? ' <small title="Differenziert: eigene Antwortart">🎯 '+esc(pruefDiffName(p, pruefDiffFuer(p, r.uid)))+'</small>' : '')+(pruefArt(p) === 'sikore' && p.levels && p.levels[r.uid] ? ' <small>· Level '+esc(String(p.levels[r.uid]))+'</small>' : '')+'</div><div class="pr-st">'+esc(st.txt)+'</div><div class="pr-fort">'+fort+vs+'</div><div class="pr-akt">';
+    h += '<div class="pr-zeile '+st.cls+'"><div class="pr-name">'+esc(r.name)+sebMark+pruefSpracheMark(t)+(pruefDiffFuer(p, r.uid) != null ? ' <small title="Differenziert: eigene Antwortart">🎯 '+esc(pruefDiffName(p, pruefDiffFuer(p, r.uid)))+'</small>' : '')+(pruefArt(p) === 'sikore' && p.levels && p.levels[r.uid] ? ' <small>· Level '+esc(String(p.levels[r.uid]))+'</small>' : '')+'</div><div class="pr-st">'+esc(st.txt)+pruefNachherHtml(p, t, r.uid)+'</div><div class="pr-fort">'+fort+vs+'</div><div class="pr-akt">';
     if(t && t.status === 'gesperrt') h += '<button class="btn btn-primary btn-sm" data-e="'+esc(r.uid)+'" type="button">🔓 Entsperren</button>';
     if(t && t.status === 'abgegeben' && r.erg) h += '<button class="btn btn-ghost btn-sm" data-d="'+esc(r.uid)+'" type="button">Details</button>';
     if(t) h += '<button class="btn btn-ghost btn-sm" data-r="'+esc(r.uid)+'" type="button" title="Teilnahme löschen — die Person kann neu beginnen">↺</button>';

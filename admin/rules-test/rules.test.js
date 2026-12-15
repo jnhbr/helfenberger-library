@@ -246,6 +246,19 @@ test('Praktikum/Zivi: keine Auswertung (Lernstand, Serien, Prüfungsresultate, E
   await assertSucceeds(getDoc(doc(db.sus(), 'progress/sus/resources/r1')));
   await assertSucceeds(getDoc(doc(db.sus(), 'klassen/G3b/pruefungen/p1/teilnahmen/sus')));
 });
+test('Prüfung: «nachher» (noch in der Library?) – nur die eigene Person nach der Abgabe, nur {drin, ts}', async () => {
+  await seed('klassen/G3b/pruefungen/p1', { titel: 'P', status: 'offen' });
+  await seed('klassen/G3b/pruefungen/p1/teilnahmen/sus', { status: 'abgegeben' });
+  const pfad = 'klassen/G3b/pruefungen/p1/nachher/sus';
+  await assertSucceeds(setDoc(doc(db.sus(), pfad), { drin: true, ts: new Date() }));
+  await assertSucceeds(setDoc(doc(db.sus(), pfad), { drin: false, ts: new Date() }));
+  await assertFails(setDoc(doc(db.sus(), pfad), { drin: true, ts: new Date(), extra: 1 }));
+  await assertFails(setDoc(doc(db.sus(), pfad), { drin: 'ja', ts: new Date() }));
+  await assertFails(setDoc(doc(db.sus(), 'klassen/G3b/pruefungen/p1/nachher/susA'), { drin: true, ts: new Date() }));
+  await seed('klassen/G3b/pruefungen/p1/teilnahmen/sus', { status: 'laeuft' });
+  await assertFails(setDoc(doc(db.sus(), pfad), { drin: true, ts: new Date() }));   // noch nicht abgegeben
+  await assertSucceeds(getDoc(doc(db.lp(), pfad)));
+});
 test('Praktikum/Zivi: schreibt nichts in der Auswertung und setzt keine Passwörter zurück', async () => {
   await seed('klassen/G3b/pruefungen/p1', { titel: 'P', status: 'offen' });
   await seed('klassen/G3b/pruefungen/p1/teilnahmen/sus', { status: 'laeuft' });
