@@ -57,8 +57,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=2aac72ffcb" defer></script>
-<script src="app/neuigkeiten.js?v=427046da53" defer></script>
-<script src="app/spiele-daten.js?v=55edc10be7" defer></script>
+<script src="app/neuigkeiten.js?v=3a67362ee4" defer></script>
+<script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
   initializeApp
@@ -27507,6 +27507,8 @@ function wIndexDazu(map, liste, wert){
     teile.forEach(function(t){ var k = wNorm(t); if(k && !map[k]) map[k] = {id:id, wort:teile[0].trim(), wert:wert}; });
   });
 }
+var SLF_STADT_KLEIN_IDX = {};
+SLF_STADT_KLEIN.split(',').forEach(function(e){ e.split('=').forEach(function(t){ SLF_STADT_KLEIN_IDX[wNorm(t)] = 1; }); });
 function wIndexSlf(kat){
   var key = 'slf|' + kat;
   if(!wspIdx[key]){ wspIdx[key] = {}; wIndexDazu(wspIdx[key], SLF_KATALOG[kat], 0); }
@@ -27539,10 +27541,12 @@ function wFinde(map, raw){
   return best;
 }
 function wSlug(sp, i){ return sp.art === 'slf' ? wNorm(sp.cur.kats[i]) : 'tg' + wNorm(sp.cur.f.q).slice(0, 60); }
+// Nur den Anfangsbuchstaben hingeschrieben (Denkhilfe) zählt wie ein leeres Feld und wird nirgends gezeigt.
+function wEcht(t, art){ var n = wNorm(t); return art === 'slf' ? n.length > 1 : !!n; }
 // Ein Wort: {txt, st:'leer'|'falsch'|'ok'|'offen', key, wert (Stufe), grund}
 function wspPruefe(sp, i, txt){
   txt = String(txt || '').trim().slice(0, 40);
-  if(!wNorm(txt)) return {txt:txt, st:'leer'};
+  if(!wEcht(txt, sp.art)) return {txt:'', st:'leer'};
   if(sp.art === 'slf' && wNorm(txt).charAt(0) !== sp.cur.buchstabe.toLowerCase()) return {txt:txt, st:'falsch', key:wNorm(txt), grund:'Anfangsbuchstabe'};
   var map = sp.art === 'slf' ? wIndexSlf(sp.cur.kats[i]) : wIndexTauch(sp.cur.f);
   var hit = wFinde(map, sp.art === 'tauch' && sp.cur.f.lang ? wOhneArtikel(txt) : txt.replace(/œ/gi, 'oe'));
@@ -27556,6 +27560,8 @@ function wspPruefe(sp, i, txt){
   }
   var u = sp.urteil[i + '|' + key];
   if(u === false) return {txt:txt, st:'falsch', key:key};
+  // Stadt gilt erst ab 10’000 Einwohnern. Die Lehrperson kann in der Runde trotzdem ✓ antippen.
+  if(sp.art === 'slf' && i === 0 && u !== true && (SLF_STADT_KLEIN_IDX[wNorm(txt)] || SLF_STADT_KLEIN_IDX[key])) return {txt:txt, st:'falsch', key:key, klein:true};
   if(hit) return {txt:txt, st:'ok', key:key, wert:hit.wert, wort:hit.wort};
   if(u === true || gemerkt.indexOf(key) >= 0) return {txt:txt, st:'ok', key:key, wert:2, neu:true};
   return {txt:txt, st:'offen', key:key};
@@ -27563,9 +27569,9 @@ function wspPruefe(sp, i, txt){
 // Alle Antworten der laufenden Runde bewerten und Punkte verteilen.
 function wspBewerten(s, sp){
   var n = sp.art === 'slf' ? 5 : 1;
-  var zeilen = lspDabei().filter(function(a){ return a.runde === sp.runde; }).map(function(a){
-    var f = [];
-    for(var i = 0; i < n; i++) f.push(wspPruefe(sp, i, (a.f || [])[i]));
+  var zeilen = lspDabei().map(function(a){
+    var f = [], ein = a.runde === sp.runde ? a.f || [] : [];
+    for(var i = 0; i < n; i++) f.push(wspPruefe(sp, i, ein[i]));
     return {uid:a.uid, name:a.name || '?', f:f, s:0};
   }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'de'); });
   for(var i = 0; i < n; i++){
@@ -27770,7 +27776,7 @@ function wspFortsetzbar(){
 }
 function openSlfLive(){
   if(!wspFortsetzbar()) return;
-  var h = '<h3>💻 Stadt Land Fluss auf den Laptops</h3><p class="pr-hinweis">Stadt und Land sind fix. Die drei weiteren Kategorien dreht das Rad – oder du wählst sie hier (genau drei). Punkte: 0 = leer oder falsch, 1 = hat noch jemand, 2 = nur du.</p>';
+  var h = '<h3>💻 Stadt Land Fluss auf den Laptops</h3><p class="pr-hinweis">Stadt und Land sind fix. Die drei weiteren Kategorien dreht das Rad – oder du wählst sie hier (genau drei). Punkte: 0 = leer oder falsch, 1 = hat noch jemand, 2 = nur du. Eine Stadt zählt erst ab 10’000 Einwohnern.</p>';
   h += '<label class="modal-label">Sanduhr (STOPP geht ab '+WSP_STOPP_AB+' Sekunden)</label><select id="wslSec" class="modal-input">'+[90, 120, 180, 240, 300].map(function(x){ return '<option value="'+x+'"'+(x === 180 ? ' selected' : '')+'>'+fmtClock(x)+'</option>'; }).join('')+'</select>';
   h += '<label class="modal-label">Kategorien aus der Liste (nichts angewählt = Rad)</label><div class="wsp-kats">'+SLF_KATEGORIEN.slice().sort(function(a, b){ return a.localeCompare(b, 'de'); }).map(function(k){
     return '<label><input type="checkbox" data-wk="'+mioAttr(k)+'"> '+esc(k)+'</label>'; }).join('')+'</div>';
@@ -27923,12 +27929,12 @@ function wspHTick(s, sp){
 function wspStandHtml(s, sp, dabei){
   var n = sp.art === 'slf' ? 5 : 1;
   return dabei.map(function(a){
-    var jetzt = a.runde === sp.runde, f = jetzt ? (a.f || []) : [], voll = f.filter(function(x){ return String(x || '').trim(); }).length;
+    var jetzt = a.runde === sp.runde, f = (jetzt ? (a.f || []) : []).filter(function(x){ return wEcht(x, sp.art); }), voll = f.length;
     var zu = jetzt && (a.sperr || 0) > ((s.frei || {})[a.uid] || 0);
     var stand = sp.art === 'slf' ? voll + '/' + n : (jetzt && a.fertig ? '✓' : voll ? '✍️' : '…');
     return '<div class="wsp-kind'+(zu ? ' zu' : '')+(voll === n ? ' voll' : '')+'"><b>'+esc(a.name || '?')+'</b><span>'+stand+'</span>'+
       (zu ? '<button class="btn btn-sm" type="button" data-lh="frei" data-u="'+mioAttr(a.uid)+'" data-n="'+(a.sperr || 0)+'">🔓 Entsperren</button>' : '')+
-      (sp.zeigen && voll ? '<small>'+esc(f.filter(Boolean).join(' · '))+'</small>' : '')+'</div>';
+      (sp.zeigen && voll ? '<small>'+esc(f.join(' · '))+'</small>' : '')+'</div>';
   }).join('');
 }
 /* ---------- 🤿 Tiefgang: Unterwasserwelt (selbst gezeichnet) ---------- */
@@ -28036,7 +28042,7 @@ function wspHHtml(s, sp){
     h += kopf;
     if(!sp.geprueft) return h + '<div class="lsp-status">'+esc(s.grund || '')+' Antworten werden eingesammelt …</div></div>';
     var bewertet = wspBewerten(s, sp), offen = wspOffene(bewertet);
-    h += '<div class="lsp-status"><b>'+offen.length+'</b> '+(offen.length === 1 ? 'Wort kennt' : 'Wörter kennt')+' die Library nicht. ✓ = gilt (und wird gemerkt) · «gleich wie» = anders geschrieben, aber dasselbe Wort.</div>'+(offen.length > 1 ? '<div class="lsp-aktion"><button class="btn btn-sm wsp-ja" type="button" data-lh="alleJa">✓ Alle gelten</button><button class="btn btn-sm wsp-nein" type="button" data-lh="alleNein">✗ Alle gelten nicht</button></div>' : '')+'<div class="wsp-offen">';
+    h += '<div class="lsp-status"><b>'+offen.length+'</b> '+(offen.length === 1 ? 'Wort kennt' : 'Wörter kennt')+' die Library nicht. Städte zählen erst ab 10’000 Einwohnern. ✓ = gilt (und wird gemerkt) · «gleich wie» = anders geschrieben, aber dasselbe Wort.</div>'+(offen.length > 1 ? '<div class="lsp-aktion"><button class="btn btn-sm wsp-ja" type="button" data-lh="alleJa">✓ Alle gelten</button><button class="btn btn-sm wsp-nein" type="button" data-lh="alleNein">✗ Alle gelten nicht</button></div>' : '')+'<div class="wsp-offen">';
     h += offen.map(function(o){
       var d = 'data-i="'+o.i+'" data-k="'+mioAttr(o.key)+'"';
       return '<div class="wsp-wort"><small>'+esc(katName(o.i))+'</small><b>'+esc(o.txt)+'</b><em>'+esc(o.namen.join(', '))+'</em><span><button class="btn btn-sm wsp-ja" type="button" data-lh="ja" '+d+'>✓</button><button class="btn btn-sm wsp-nein" type="button" data-lh="nein" '+d+'>✗</button></span>'+wspGleichWahl(bewertet, o)+'</div>';
@@ -28057,7 +28063,7 @@ function wspHHtml(s, sp){
     var zellen = z.f.map(function(w, i){
       if(w.st === 'leer') return '<td class="leer">–</td>';
       var gut = w.st === 'ok';
-      return '<td><button type="button" class="wsp-zelle '+(gut ? (w.p >= 2 ? 'zwei' : 'eins') : 'nein')+'" data-lh="'+(gut ? 'nein' : 'ja')+'" data-i="'+i+'" data-k="'+mioAttr(w.key)+'"'+(w.grund ? ' disabled title="Falscher Anfangsbuchstabe"' : '')+'>'+esc(w.txt)+' <sup>'+(slfA ? w.p : (gut ? w.p * 10 + ' m' : '✗'))+'</sup></button></td>';
+      return '<td><button type="button" class="wsp-zelle '+(gut ? (w.p >= 2 ? 'zwei' : 'eins') : 'nein')+'" data-lh="'+(gut ? 'nein' : 'ja')+'" data-i="'+i+'" data-k="'+mioAttr(w.key)+'"'+(w.grund ? ' disabled title="Falscher Anfangsbuchstabe"' : w.klein ? ' title="Unter 10’000 Einwohnern – antippen, wenn es trotzdem gilt"' : '')+'>'+esc(w.txt)+' <sup>'+(slfA ? w.p : (gut ? w.p * 10 + ' m' : '✗'))+'</sup></button></td>';
     }).join('');
     return '<tr><th>'+esc(z.name)+'</th>'+zellen+'<td><b>'+(slfA ? z.s : z.s * 10 + ' m')+'</b></td><td>'+(slfA ? (tot[z.uid] || 0) : (tot[z.uid] || 0) * 10 + ' m')+'</td></tr>';
   }).join('');
@@ -28111,7 +28117,7 @@ function wspSHtml(s, my){
   var labels = slfA ? ['Stadt', 'Land'].concat(s.kats || []) : ['Deine Antwort'];
   if(s.phase === 'frage'){
     h += '<div class="wsp-felder">'+labels.map(function(k, i){
-      return '<label><span>'+esc(k)+'</span><input type="text" maxlength="40" data-ls="feld" data-wf="'+i+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+mioAttr(my.f[i] || '')+'"></label>';
+      return '<label><span>'+esc(k)+(slfA && i === 0 ? ' <small>ab 10’000 Einw.</small>' : '')+'</span><input type="text" maxlength="40" data-ls="feld" data-wf="'+i+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+mioAttr(my.f[i] || '')+'"></label>';
     }).join('')+'</div>';
     h += '<p class="lsp-s-status" id="wspHinweis"></p><div class="lsp-aktion">';
     if(slfA) h += '<button class="btn slf-stop" type="button" data-ls="stopp" disabled>✋ STOPP!</button>';
@@ -28140,7 +28146,8 @@ function wspSNach(s, wurzel){
   Array.prototype.forEach.call(wurzel.querySelectorAll('[data-wf]'), function(inp){
     inp.addEventListener('input', function(){
       var i = +inp.getAttribute('data-wf');
-      my.f[i] = inp.value;
+      my = wspMy(s);
+      my.f[i] = inp.value; my.getippt = s.runde;
       if(s.art === 'tauch') my.fertig = false;
       clearTimeout(wsp.warte); wsp.warte = setTimeout(wspSenden, 700);
     });
@@ -28152,7 +28159,8 @@ function wspSNach(s, wurzel){
       else if(s.art === 'tauch'){ var k = wurzel.querySelector('[data-ls="ab"]'); if(k) k.click(); }
     });
   });
-  if(s.phase === 'zu' && my.gesendet !== s.runde){ my.gesendet = s.runde; wspSenden(); }
+  // Ein zweites offenes Gerät (oder Tab) desselben Kontos darf die Antworten nicht leer überschreiben.
+  if(s.phase === 'zu' && my.getippt === s.runde && my.gesendet !== s.runde){ my.gesendet = s.runde; wspSenden(); }
   wspSinken(wurzel);
   wspSTick(s);
   var leer = wurzel.querySelector('[data-wf]:not(:disabled)');
@@ -28166,7 +28174,7 @@ function wspSTick(s){
   Array.prototype.forEach.call(modalEl.querySelectorAll('.lsp-s [data-ls]'), function(el){
     var a = el.getAttribute('data-ls');
     if(a === 'stopp'){
-      var voll = [0, 1, 2, 3, 4].every(function(i){ return String(my.f[i] || '').trim(); });
+      var voll = [0, 1, 2, 3, 4].every(function(i){ return wEcht(my.f[i], 'slf'); });
       var warten = Math.ceil(WSP_STOPP_AB - (s.sec - rest));
       el.disabled = aus || !voll || warten > 0;
       el.textContent = warten > 0 ? '✋ STOPP in ' + warten + ' s' : '✋ STOPP!';
@@ -28176,7 +28184,7 @@ function wspSTick(s){
   var h = document.getElementById('wspHinweis');
   if(h) h.textContent = zu ? (vb.gesperrt ? '🔒 Gesperrt: Du hast das Vollbild verlassen.' : '⛶ Starte oben das Vollbild, dann kannst du schreiben.') : rest <= 0 ? '⌛ Zeit um!' : slfA && my.stopp ? 'STOPP gemeldet!' : '';
   // Was noch nicht gesendet ist, kurz vor Schluss sicher abschicken.
-  if(rest <= 1 && my.schluss !== s.runde){ my.schluss = s.runde; wspSenden(); }
+  if(rest <= 1 && my.getippt === s.runde && my.schluss !== s.runde){ my.schluss = s.runde; wspSenden(); }
 }
 function wspSKlick(s, b){
   var a = b.getAttribute('data-ls'), my = wspMy(s);
