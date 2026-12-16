@@ -56,8 +56,8 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
-<script src="app/daten.js?v=2aac72ffcb" defer></script>
-<script src="app/neuigkeiten.js?v=a0ba59d8ff" defer></script>
+<script src="app/daten.js?v=1bf5d1f389" defer></script>
+<script src="app/neuigkeiten.js?v=efc76cf130" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -12892,6 +12892,7 @@ window.__hlSchach = function(){
     freigabeWatch:function(cb){
       return onSnapshot(sess(), function(s){ var d = s.exists() ? s.data() : null; cb(d && typeof d.bis === 'number' ? d : null); }, function(){ cb(null); });
     },
+    pruefungFrei:pruefSpielFrei,
     freigabeSetzen:function(klassen, bis){
       return Promise.all((klassen && klassen.length ? klassen : [k]).map(function(kl){
         return setDoc(sess(kl), {art:'schach', bis:bis, von:name, at:Date.now()});
@@ -12927,6 +12928,7 @@ window.__hlJassen = function(){
     freigabeWatch:function(cb){
       return onSnapshot(sess(), function(s){ var d = s.exists() ? s.data() : null; cb(d && typeof d.bis === 'number' ? d : null); }, function(){ cb(null); });
     },
+    pruefungFrei:pruefSpielFrei,
     freigabeSetzen:function(klassen, bis){
       return Promise.all((klassen && klassen.length ? klassen : [k]).map(function(kl){
         return setDoc(sess(kl), {art:'jassen', bis:bis, von:name, at:Date.now()});
@@ -12961,6 +12963,7 @@ window.__hlRaetsel = function(){
     freigabeWatch:function(cb){
       return onSnapshot(sess(), function(s){ var d = s.exists() ? s.data() : null; cb(d && typeof d.bis === 'number' ? d : null); }, function(){ cb(null); });
     },
+    pruefungFrei:pruefSpielFrei,
     freigabeSetzen:function(klassen, bis){
       return Promise.all((klassen && klassen.length ? klassen : [k]).map(function(kl){
         return setDoc(sess(kl), {art:'raetsel', bis:bis, von:name, at:Date.now()});
@@ -36704,6 +36707,17 @@ function pruefFuerMich(p){
   if(state.user && Array.isArray(p.ausgeschlossen) && p.ausgeschlossen.indexOf(state.user.uid) >= 0) return false;   // 🚪 Nicht dabei
   if(state.user && pruefZurueck(p, state.user.uid) && !(pruef.mine && pruef.mine[p.id])) return false;   // ⏸ wartet: schreibt später
   return !Array.isArray(p.mitglieder) || !state.user || p.mitglieder.indexOf(state.user.uid) >= 0;
+}
+// ♟️🂡🧩 Wer seine Prüfung abgegeben hat, darf Schach, Jassen und Rätsel spielen, solange die Prüfung noch läuft
+// (die Lehrperson hat sie nicht beendet). Nur Abgaben von heute: eine vergessene offene Prüfung öffnet nichts auf Tage hinaus.
+function pruefSpielFrei(){
+  var heute = new Date().toDateString();
+  return (pruef.list || []).some(function(p){
+    var t = p.status === 'offen' && p.modus !== 'papier' && pruef.mine && pruef.mine[p.id];
+    if(!t || t.status !== 'abgegeben') return false;
+    var am = pruefMs(t.abgegebenAm);
+    return !am || new Date(am).toDateString() === heute;   // ohne Zeit: eben erst abgegeben, Serverzeit noch unterwegs
+  });
 }
 // Eigene Teilnahme sofort lokal nachführen: die Prüfungsliste und die eigene
 // Teilnahme sind zwei getrennte Listener — ohne das sähe ein dazwischen

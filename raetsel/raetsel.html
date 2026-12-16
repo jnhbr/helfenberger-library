@@ -221,6 +221,7 @@ function status(){
   if(S.lehrer) return {offen:true, lehrer:true, u:u, d:d};
   if(!u.zu) return {offen:true, u:u, d:d};
   if(S.frei && S.frei.bis > Date.now()) return {offen:true, frei:S.frei, u:u, d:d};
+  if(API.pruefungFrei && API.pruefungFrei()) return {offen:true, pruefung:true, u:u, d:d};   // abgegeben, Prüfung läuft noch
   return {offen:false, u:u, d:d};
 }
 var toastTimer = null;
@@ -1184,11 +1185,12 @@ function leaveView(){ if(S.view === 'sudoku'){ sdCommitTime(); sdSave(); } else 
 function showView(){ if(S.view === 'sudoku') showSudoku(); else if(S.view === 'logik') showLogik(); else showKreuz(); }
 var lastKey = '';
 function refresh(force){
-  var st = status(), key = (st.offen ? 'o' : 'z') + (st.lehrer ? 'L' : '') + (st.frei ? st.frei.bis : '') + S.view;
+  var st = status(), key = (st.offen ? 'o' : 'z') + (st.lehrer ? 'L' : '') + (st.frei ? st.frei.bis : '') + (st.pruefung ? 'p' : '') + S.view;
   var chip = $('chip'); chip.hidden = false; chip.classList.toggle('zu', !st.offen);
   var txt;
   if(st.lehrer) txt = !st.u.zu ? 'Offen' : (S.frei && S.frei.bis > Date.now() ? 'Freigeschaltet bis ' + hm(new Date(S.frei.bis)) : 'Schüler:innen: gesperrt bis ' + hm(st.u.bis));
   else if(!st.offen) txt = 'Gesperrt bis ' + hm(st.u.bis);
+  else if(st.pruefung) txt = 'Offen, solange die Prüfung läuft';
   else if(st.frei) txt = 'Freigeschaltet bis ' + hm(new Date(st.frei.bis));
   else txt = st.u.ab ? 'Offen bis ' + hm(st.u.ab) : 'Offen';
   $('chipTxt').textContent = txt;
