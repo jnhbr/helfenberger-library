@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=1bf5d1f389" defer></script>
-<script src="app/neuigkeiten.js?v=efc76cf130" defer></script>
+<script src="app/neuigkeiten.js?v=145e2195ce" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -1116,6 +1116,34 @@ function weekdayLabel(dateStr){
   return d.toLocaleDateString('de-CH', {weekday:'long'});
 }
 
+/* ☑️ Abgaben mit rswTeil (1–4): Wer die Rechtschreib-Prüfung dieses Teils (rsw.passTeil) abgegeben hat, wird in der
+   Abgabe-Checkliste automatisch abgehakt. Läuft beim Laden des Kalenders der Lehrperson (Schüler:innen dürfen die
+   Einträge nicht schreiben); ohne solche Einträge kostet es keinen Lesezugriff. */
+async function kalRswHaken(entries){
+  var ziel = entries.filter(function(e){ return +e.rswTeil && Array.isArray(e.mitglieder) && e.createdBy === state.user.uid; });
+  if(!ziel.length) return;
+  var klasse = state.klasse, abgaben = {};
+  var snap = await getDocs(pruefCol()), jobs = [];
+  snap.forEach(function(d){
+    var p = d.data(), nr = p.rsw ? +p.rsw.passTeil : 0;
+    if(!nr || !ziel.some(function(e){ return +e.rswTeil === nr; })) return;
+    jobs.push(getDocs(collection(d.ref, 'teilnahmen')).then(function(t){
+      t.forEach(function(x){ if(x.data().status === 'abgegeben') (abgaben[nr] = abgaben[nr] || {})[x.data().uid || x.id] = true; });
+    }));
+  });
+  await Promise.all(jobs);
+  await Promise.all(ziel.map(function(e){
+    var neu = e.mitglieder.filter(function(u){ return (abgaben[+e.rswTeil] || {})[u] && !(e.submitted && e.submitted[u]); });
+    if(!neu.length) return null;
+    var f = {};
+    neu.forEach(function(u){ f['submitted.'+u] = true; });
+    return updateDoc(kdocFor(klasse, 'calendarEntries', e.id), f).then(function(){
+      e.submitted = e.submitted || {};
+      neu.forEach(function(u){ e.submitted[u] = true; });
+    });
+  }));
+}
+
 // Mit `ab` ('YYYY-MM-DD') nur die Einträge ab diesem Datum: die Collection wächst
 // das ganze Schuljahr, und jeder Eintrag kostet bei jedem Laden einen
 // Lesezugriff. Ein einzelnes where() auf dueDate braucht keinen Composite Index.
@@ -1127,6 +1155,7 @@ async function loadCalendarEntries(ab){
   // Lehrpersonen sehen ihn nirgends (Kalender, 7 Tage, Vergessen …); Schüler:innen und «Ansicht als Schüler:in» schon.
   var lpOhne = state.profile && state.profile.role === 'teacher';
   snap.forEach(function(d){ var x = d.data(); if(lpOhne && x.lpAusblenden) return; out.push(Object.assign({id:d.id}, x)); });
+  if(lpOhne) await kalRswHaken(out).catch(function(err){ console.warn('Prüfungs-Häkchen', err); });
   out.sort(function(a,b){
     if(a.dueDate !== b.dueDate) return (a.dueDate||'').localeCompare(b.dueDate||'');
     return (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0) - (b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0);
