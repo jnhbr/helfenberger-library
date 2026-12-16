@@ -44,7 +44,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js" crossorigin>
 <!-- Schriften und Bibliotheken liegen seit 08.10.2026 im eigenen Ordner assets/vendor/ (keine Abrufe mehr bei Google Fonts und jsdelivr). -->
 <link rel="stylesheet" href="assets/vendor/fonts/schriften.css">
-<link rel="stylesheet" href="app/stil.css?v=4bba565042">
+<link rel="stylesheet" href="app/stil.css?v=30cfea6032">
 <script>if(/-test\//.test(location.pathname))document.documentElement.classList.add('test-site');</script>
 </head>
 <body>
@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=2aac72ffcb" defer></script>
-<script src="app/neuigkeiten.js?v=3a67362ee4" defer></script>
+<script src="app/neuigkeiten.js?v=a0ba59d8ff" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -7089,6 +7089,7 @@ function renderLogin(){
 
     var btn = form.querySelector('button');
     btn.disabled = true;
+    vbBeimAnmelden();   // muss direkt im Klick passieren, nicht erst nach dem Login
     try{
       await doLogin(name, pass);
     }catch(err){
@@ -23987,6 +23988,21 @@ function vbEinschalten(){
     if(r && r.catch) r.catch(function(){});
   }catch(e){}
 }
+// Vollbild gleich beim Anmelden. Die Rolle steht erst danach fest: Lehrpersonen holt vbTick wieder heraus.
+function vbBeimAnmelden(){
+  if(!vbMoeglich() || vbFs()) return;
+  try{
+    var d = document.documentElement, r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+    if(r && r.catch) r.catch(function(){});
+    vb.anmeldung = true;
+  }catch(e){}
+}
+// Wer angemeldet bleibt, sieht keine Anmeldung: dann startet das Vollbild beim ersten Klick oder Tastendruck im Spiel.
+['click', 'keydown'].forEach(function(t){
+  document.addEventListener(t, function(e){
+    if(e.key !== 'Escape' && lsp.offen && lsp.session && wspIst(lsp.session.art) && !(e.target && e.target.id === 'lspSClose')) vbEinschalten();
+  }, true);
+});
 function vbKontext(){
   if(!vbMoeglich() || !vbSchueler()) return null;
   var q = quizLive.session;
@@ -23998,6 +24014,10 @@ function vbKontext(){
   return null;
 }
 function vbTick(){
+  if(vb.anmeldung && state.profile){
+    vb.anmeldung = false;
+    if(!vbSchueler() && vbFs()) try{ (document.exitFullscreen || document.webkitExitFullscreen).call(document); }catch(e){}
+  }
   var c = vbKontext(), bar = document.getElementById('vbBar');
   if(!c){
     vb.key = null; vb.gesperrt = false;
@@ -27207,10 +27227,10 @@ function lspDabeiMelden(){
   // Wer mitten im Spiel neu lädt, hat seine Antwort schon abgegeben: dann nichts überschreiben.
   getDoc(doc(lspAnswersCol(), state.user.uid)).then(function(snap){
     if(snap.exists() && snap.data().spiel === id){
-      var a = snap.data();
+      var a = snap.data(), w = wspAntwort(a, a.runde || 0);
       if(!lsp.my || lsp.my.spiel !== id || !lsp.my.runde) lsp.my = {spiel:id, runde:a.runde || 0, wert:typeof a.wert === 'number' ? a.wert : null, marks:a.marks || {}, buzz:!!a.buzz,
         wahl:typeof a.wahl === 'number' ? a.wahl : null, oneWahl:typeof a.wahl === 'number' ? a.wahl : null, joker:a.joker || null, jw:typeof a.jw === 'number' ? a.jw : null,
-        wr:a.runde || 0, f:(a.f || []).slice(), stopp:!!a.stopp, fertig:!!a.fertig, sperr:a.sperr || 0, tj:a.tj || null, tjr:a.tjr || 0};
+        wr:a.runde || 0, f:w.f, tippt:{}, stopp:w.stopp, fertig:w.fertig, sperr:w.sperr, tj:w.tj, tjr:w.tjr};
       if(lsp.offen){ lsp.sSig = null; lspPaintS(); }
       return null;
     }
@@ -27566,11 +27586,18 @@ function wspPruefe(sp, i, txt){
   if(u === true || gemerkt.indexOf(key) >= 0) return {txt:txt, st:'ok', key:key, wert:2, neu:true};
   return {txt:txt, st:'offen', key:key};
 }
+// Antwort einer Person in einer Runde. Jedes offene Fenster schreibt nur, was dort getippt wurde, nach
+// rd.r<Runde> (zusammengeführt), so kann keines ein anderes leeren. a.f/a.runde: Geräte mit altem Stand.
+function wspAntwort(a, runde){
+  var e = (a.rd || {})['r' + runde], alt = !e && a.runde === runde ? a : null, q = e || alt || {};
+  return {da:!!(e || alt), f:[0, 1, 2, 3, 4].map(function(i){ return String((q.f || {})[i] || ''); }),
+    stopp:!!q.stopp, fertig:!!q.fertig, sperr:q.sperr || 0, tj:q.tj || null, tjr:q.tjr || 0};
+}
 // Alle Antworten der laufenden Runde bewerten und Punkte verteilen.
 function wspBewerten(s, sp){
   var n = sp.art === 'slf' ? 5 : 1;
   var zeilen = lspDabei().map(function(a){
-    var f = [], ein = a.runde === sp.runde ? a.f || [] : [];
+    var f = [], ein = wspAntwort(a, sp.runde).f;
     for(var i = 0; i < n; i++) f.push(wspPruefe(sp, i, ein[i]));
     return {uid:a.uid, name:a.name || '?', f:f, s:0};
   }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'de'); });
@@ -27901,7 +27928,7 @@ function wspHSig(s, sp){ return [sp.v, sp.kats ? sp.kats.join(',') : '', sp.zeig
 function wspHTick(s, sp){
   var el = lsp.overlay.el;
   if(s.phase === 'frage'){
-    var dabei = lspDabei(), jetzt = dabei.filter(function(a){ return a.runde === sp.runde; }), left = lspSekunden(s);
+    var dabei = lspDabei(), jetzt = dabei.map(function(a){ return Object.assign(wspAntwort(a, sp.runde), {name:a.name}); }).filter(function(a){ return a.da; }), left = lspSekunden(s);
     var vergangen = (Date.now() - sp.rundeStart) / 1000;
     var extra = sp.art === 'tauch' && jetzt.some(function(a){ return a.tj === 'zeit' && a.tjr === sp.runde; }) ? 10 : 0;
     var t = el.querySelector('#lspTimer'); if(t){ t.textContent = sp.art === 'slf' ? fmtClock(left) : left; duckRing(t, left, s.sec); }
@@ -27929,11 +27956,11 @@ function wspHTick(s, sp){
 function wspStandHtml(s, sp, dabei){
   var n = sp.art === 'slf' ? 5 : 1;
   return dabei.map(function(a){
-    var jetzt = a.runde === sp.runde, f = (jetzt ? (a.f || []) : []).filter(function(x){ return wEcht(x, sp.art); }), voll = f.length;
-    var zu = jetzt && (a.sperr || 0) > ((s.frei || {})[a.uid] || 0);
-    var stand = sp.art === 'slf' ? voll + '/' + n : (jetzt && a.fertig ? '✓' : voll ? '✍️' : '…');
+    var w = wspAntwort(a, sp.runde), jetzt = w.da, f = w.f.filter(function(x){ return wEcht(x, sp.art); }), voll = f.length;
+    var zu = jetzt && w.sperr > ((s.frei || {})[a.uid] || 0);
+    var stand = sp.art === 'slf' ? voll + '/' + n : (jetzt && w.fertig ? '✓' : voll ? '✍️' : '…');
     return '<div class="wsp-kind'+(zu ? ' zu' : '')+(voll === n ? ' voll' : '')+'"><b>'+esc(a.name || '?')+'</b><span>'+stand+'</span>'+
-      (zu ? '<button class="btn btn-sm" type="button" data-lh="frei" data-u="'+mioAttr(a.uid)+'" data-n="'+(a.sperr || 0)+'">🔓 Entsperren</button>' : '')+
+      (zu ? '<button class="btn btn-sm" type="button" data-lh="frei" data-u="'+mioAttr(a.uid)+'" data-n="'+w.sperr+'">🔓 Entsperren</button>' : '')+
       (sp.zeigen && voll ? '<small>'+esc(f.join(' · '))+'</small>' : '')+'</div>';
   }).join('');
 }
@@ -28082,15 +28109,25 @@ function wspHNach(s, sp, stage){
 /* ---------- Schülergerät ---------- */
 function wspMy(s){
   var my = lspMy(s);
-  if(my.wr !== s.runde){ my.wr = s.runde; my.f = []; my.stopp = false; my.fertig = false; my.sperr = 0; }
+  if(my.wr !== s.runde){ my.wr = s.runde; my.f = []; my.tippt = {}; my.stopp = false; my.fertig = false; my.sperr = 0; }
   return my;
 }
 function wspSenden(){
   var s = lsp.session;
   if(!lspLaeuft(s) || !wspIst(s.art) || !s.runde) return;
-  var my = wspMy(s);
+  var my = wspMy(s), e = {}, f = {};
   clearTimeout(wsp.warte);
-  lspSenden({f:Array.from({length:s.art === 'slf' ? 5 : 1}, function(_, i){ return String(my.f[i] || ''); }), stopp:!!my.stopp, fertig:!!my.fertig, sperr:my.sperr || 0, tj:my.tj || null, tjr:my.tjr || 0});
+  if(lspNurAnsicht()) return;
+  Object.keys(my.tippt || {}).forEach(function(i){ f[i] = String(my.f[i] || ''); });
+  if(Object.keys(f).length){ e.f = f; e.fertig = !!my.fertig; }
+  if(my.fertig) e.fertig = true;
+  if(my.stopp) e.stopp = true;
+  if(my.sperr) e.sperr = my.sperr;
+  if(my.tj){ e.tj = my.tj; e.tjr = my.tjr; }
+  if(!Object.keys(e).length) return;
+  var rd = {}; rd['r' + s.runde] = e;
+  setDoc(doc(lspAnswersCol(), state.user.uid), {spiel:s.spielId, runde:s.runde, name:state.profile.displayName, at:Date.now(), rd:rd}, {merge:true})
+    .catch(function(err){ console.error(err); toast('Das kam nicht an – Verbindung prüfen.'); });
 }
 var wsp = { warte:null };
 // Darf gerade nicht tippen? (Vollbild verlassen oder noch nicht im Vollbild)
@@ -28147,7 +28184,7 @@ function wspSNach(s, wurzel){
     inp.addEventListener('input', function(){
       var i = +inp.getAttribute('data-wf');
       my = wspMy(s);
-      my.f[i] = inp.value; my.getippt = s.runde;
+      my.f[i] = inp.value; (my.tippt || (my.tippt = {}))[i] = 1;
       if(s.art === 'tauch') my.fertig = false;
       clearTimeout(wsp.warte); wsp.warte = setTimeout(wspSenden, 700);
     });
@@ -28159,8 +28196,7 @@ function wspSNach(s, wurzel){
       else if(s.art === 'tauch'){ var k = wurzel.querySelector('[data-ls="ab"]'); if(k) k.click(); }
     });
   });
-  // Ein zweites offenes Gerät (oder Tab) desselben Kontos darf die Antworten nicht leer überschreiben.
-  if(s.phase === 'zu' && my.getippt === s.runde && my.gesendet !== s.runde){ my.gesendet = s.runde; wspSenden(); }
+  if(s.phase === 'zu' && my.gesendet !== s.runde){ my.gesendet = s.runde; wspSenden(); }
   wspSinken(wurzel);
   wspSTick(s);
   var leer = wurzel.querySelector('[data-wf]:not(:disabled)');
@@ -28184,7 +28220,7 @@ function wspSTick(s){
   var h = document.getElementById('wspHinweis');
   if(h) h.textContent = zu ? (vb.gesperrt ? '🔒 Gesperrt: Du hast das Vollbild verlassen.' : '⛶ Starte oben das Vollbild, dann kannst du schreiben.') : rest <= 0 ? '⌛ Zeit um!' : slfA && my.stopp ? 'STOPP gemeldet!' : '';
   // Was noch nicht gesendet ist, kurz vor Schluss sicher abschicken.
-  if(rest <= 1 && my.getippt === s.runde && my.schluss !== s.runde){ my.schluss = s.runde; wspSenden(); }
+  if(rest <= 1 && my.schluss !== s.runde){ my.schluss = s.runde; wspSenden(); }
 }
 function wspSKlick(s, b){
   var a = b.getAttribute('data-ls'), my = wspMy(s);

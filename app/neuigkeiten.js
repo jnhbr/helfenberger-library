@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-16-vollbild-anmeldung', datum:'2026-12-16', fuer:'alle', text:'⛶ Beim Anmelden startet jetzt das Vollbild von selbst. Bei Stadt Land Fluss ist es egal, wenn du die Library in zwei Fenstern offen hast.'},
   {id:'2026-12-16-slf-regeln', datum:'2026-12-16', fuer:'alle', text:'🌍 Stadt Land Fluss: Eine Stadt zählt erst ab 10’000 Einwohnern. Nur den Anfangsbuchstaben hinschreiben ist eine Denkhilfe – das wird nicht angezeigt. Deine Wörter gehen auch nicht mehr verloren, wenn du die Library zweimal offen hast.'},
   {id:'2026-12-15-feldbrief-linien', datum:'2026-12-15', fuer:'alle', text:'✉️ Feldpostbrief: Die Schrift steht in der Online-Prüfung wieder auf den Linien des Briefbogens.'},
   {id:'2026-12-15-pruefung-darkmode', datum:'2026-12-15', fuer:'alle', text:'🌙 Online-Prüfung: Auch bei eingeschaltetem Darkmode sieht sie jetzt genau gleich aus wie sonst, und alle Felder sind gut lesbar.'},
