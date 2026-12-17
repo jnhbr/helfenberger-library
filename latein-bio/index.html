@@ -8,114 +8,193 @@
 <!--
   🏛️ Biologie auf Latein (Biologie, alle) — Helfenberger's Library
   Deutsch-Latein-Trainer für biologische Fachbegriffe: Zuordnen, Multiple Choice, Eintippen, Paare verbinden,
-  Lernkarten, Wiederholen. Kategorien, drei Stufen, Punkte, Serie, Fortschritt.
+  Lernkarten, Wiederholen. Themen, drei Stufen, Punkte, Serie, Fortschritt.
+  Design «Laborjournal»: Labortisch (assets/fach-bg/nt.webp), Laborblätter, Objektträger als Themenkarten,
+  Präparate-Etiketten als Aufgaben, Stempel als Rückmeldung. Alle Symbole sind eigene SVG-Linienzeichnungen (keine Emojis).
   Kein Firestore: Lernstand liegt nur auf dem Gerät (localStorage, Schlüssel «lbio_v1» — nie «hl_»-Präfix, nie clear()).
   Wortliste: unten im Array WORTER, Format [Kategorie, Deutsch, Latein, Stufe 1–3, Merkhilfe (optional), Alternativen (optional)].
 -->
 <style>
-  :root{ --bg:#F2F7F6; --surface:#FFFFFF; --border:#D3E2DF; --text:#16302D; --muted:#5C7572; --akzent:#17A398; --akzent-d:#0E7C73; --soft:#D9F1EE;
-    --ok:#1E8E4E; --ok-soft:#DDF3E5; --bad:#C23B3B; --bad-soft:#FBE3E3; --gold:#E0A100; color-scheme: light; }
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#101A19; --surface:#18262A; --border:#2A3F3F; --text:#E6F2F0; --muted:#97B0AC; --akzent:#2FC2B5; --akzent-d:#2FC2B5; --soft:#173836;
-    --ok:#4CC27F; --ok-soft:#173A29; --bad:#F07A7A; --bad-soft:#40201F; --gold:#F2C14E; color-scheme: dark; } }
+  :root{
+    --tisch:#D7D4CE; --papier:#FDFCF8; --papier2:#F4F1E8; --linie:#D9D3C2; --text:#1D2B29; --muted:#667570;
+    --akzent:#17877D; --akzent-d:#0D6A61; --glas:#E4F1EF; --ok:#1F8A4F; --ok-soft:#E1F3E7; --bad:#B8362F; --bad-soft:#FAE5E2; --gold:#C98F00;
+    --serif:'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif;
+    --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;
+    --schatten:0 1px 1px rgba(40,35,20,.10),0 6px 14px -6px rgba(40,35,20,.28);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --tisch:#12201F; --papier:#1B2928; --papier2:#223332; --linie:#34504D; --text:#E7F1EE; --muted:#9BB3AE; --akzent:#35C4B6; --akzent-d:#35C4B6; --glas:#1D3A38;
+    --ok:#52C688; --ok-soft:#183B2A; --bad:#F0827A; --bad-soft:#40211F; --gold:#E8B84A;
+    --schatten:0 1px 1px rgba(0,0,0,.4),0 8px 16px -6px rgba(0,0,0,.6); color-scheme: dark; } }
   *{box-sizing:border-box;}
   html,body{margin:0;min-height:100%;}
-  body{background:var(--bg);color:var(--text);font-family:'Atkinson Hyperlegible',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:16px;line-height:1.45;}
+  body{background:var(--tisch) url(../assets/fach-bg/nt.webp) center top / cover fixed;color:var(--text);font-family:'Atkinson Hyperlegible',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:16px;line-height:1.45;}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) body{background-image:linear-gradient(rgba(10,20,19,.86),rgba(10,20,19,.9)),url(../assets/fach-bg/nt.webp);} }
   button,input{font:inherit;color:inherit;}
   button{cursor:pointer;}
-  .wrap{max-width:860px;margin:0 auto;padding:18px 16px 60px;}
-  .kopf{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
-  .kopf h1{font-size:1.45rem;margin:0;flex:1;min-width:200px;}
-  .kopf h1 small{display:block;font-size:.85rem;font-weight:400;color:var(--muted);}
-  .chip{background:var(--soft);color:var(--akzent-d);border-radius:999px;padding:5px 12px;font-size:.88rem;font-weight:700;white-space:nowrap;}
-  .karte{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
-  .karte h2{font-size:1rem;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
-  .klein{font-size:.84rem;color:var(--muted);font-weight:400;}
-  .kats{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:8px;}
-  .kat{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--border);background:var(--bg);border-radius:12px;padding:8px 10px;}
-  .kat.an{border-color:var(--akzent);background:var(--soft);}
-  .kat .ic{font-size:1.4rem;}
-  .kat .tx{flex:1;min-width:0;}
-  .kat .nm{font-weight:700;font-size:.95rem;}
-  .balken{height:6px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px;}
-  .balken>i{display:block;height:100%;background:var(--akzent);border-radius:99px;transition:width .3s;}
-  .kat .zahl{font-size:.78rem;color:var(--muted);}
-  .reihe{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg);}
-  .seg button{border:0;background:transparent;padding:7px 13px;font-size:.92rem;border-right:1px solid var(--border);}
+  svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.12em;}
+  .wrap{max-width:900px;margin:0 auto;padding:20px 16px 70px;}
+
+  /* Kopf */
+  .kopf{display:flex;align-items:center;gap:14px;margin:4px 0 18px;flex-wrap:wrap;}
+  .kopf .lupe{width:54px;height:54px;border-radius:50%;background:var(--papier);border:2px solid var(--akzent);display:grid;place-items:center;color:var(--akzent-d);box-shadow:var(--schatten);flex:none;}
+  .kopf .lupe svg{width:30px;height:30px;}
+  .kopf h1{font-family:'Montserrat','Atkinson Hyperlegible',sans-serif;font-weight:800;font-size:1.55rem;letter-spacing:-.01em;margin:0;line-height:1.1;}
+  .kopf h1 small{display:block;font-family:var(--mono);font-size:.72rem;font-weight:400;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:5px;}
+  .kopf .platz{flex:1;}
+  .klebe{background:var(--papier);border:1.5px dashed var(--akzent);color:var(--akzent-d);border-radius:4px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;transform:rotate(1.5deg);box-shadow:var(--schatten);white-space:nowrap;}
+  .klebe b{font-size:1rem;}
+  .btn-zurueck{border:1px solid var(--linie);background:var(--papier);border-radius:8px;padding:7px 12px;font-size:.9rem;box-shadow:var(--schatten);display:inline-flex;gap:6px;align-items:center;}
+  .btn-zurueck:hover{border-color:var(--akzent);}
+
+  /* Laborblatt */
+  .blatt{background:var(--papier);border:1px solid var(--linie);border-radius:6px;padding:18px 18px 18px;margin-bottom:18px;box-shadow:var(--schatten);position:relative;
+    background-image:linear-gradient(var(--papier),var(--papier));}
+  .blatt>h2{font-family:var(--mono);font-size:.74rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--akzent-d);margin:0 0 14px;padding-bottom:8px;border-bottom:1px dashed var(--linie);display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .blatt>h2 .nr{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:50%;border:1.5px solid var(--akzent);margin-right:8px;font-size:.72rem;}
+  .klein{font-size:.84rem;color:var(--muted);font-weight:400;letter-spacing:0;text-transform:none;font-family:'Atkinson Hyperlegible',sans-serif;}
+  .link{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:.84rem;padding:2px;}
+
+  /* Objektträger (Themen) */
+  .traeger{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:12px;}
+  .slide{display:flex;align-items:stretch;text-align:left;padding:0;border:1.5px solid rgba(23,135,125,.45);border-radius:5px;overflow:hidden;background:linear-gradient(135deg,rgba(255,255,255,.7),var(--glas) 60%,rgba(255,255,255,.5));
+    box-shadow:var(--schatten),inset 0 0 0 2px rgba(255,255,255,.45);transition:transform .15s,opacity .15s,filter .15s;min-height:84px;position:relative;}
+  .slide:hover{transform:translateY(-2px) rotate(-.4deg);}
+  .slide .glas{width:74px;flex:none;display:grid;place-items:center;color:var(--akzent-d);border-right:1px solid rgba(23,135,125,.3);position:relative;}
+  .slide .glas svg{width:42px;height:42px;stroke-width:1.7;}
+  .slide .glas::after{content:'';position:absolute;inset:6px 8px;border-radius:50%;border:1px solid rgba(23,135,125,.18);}
+  .slide .etikett{flex:1;min-width:0;background:var(--papier);padding:10px 11px 9px;display:flex;flex-direction:column;justify-content:center;gap:4px;border-left:2px solid rgba(255,255,255,.8);}
+  .slide .nm{font-family:var(--serif);font-style:italic;font-weight:700;font-size:1.04rem;line-height:1.15;}
+  .slide .zahl{font-family:var(--mono);font-size:.7rem;color:var(--muted);letter-spacing:.03em;}
+  .faerbung{height:7px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--linie) 0 6px,transparent 6px 8px);position:relative;overflow:hidden;}
+  .faerbung>i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#8EDAD2,var(--akzent));transition:width .4s;}
+  .faerbung::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--papier) 6px 8px);}
+  .slide:not(.an){opacity:.5;filter:grayscale(.85);}
+  .slide.an::before{content:'';position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 26px 26px 0;border-color:transparent var(--akzent) transparent transparent;}
+  .slide.an::after{content:'';position:absolute;top:3px;right:3px;width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg);}
+
+  /* Einstellungen */
+  .opt{display:flex;gap:22px;flex-wrap:wrap;}
+  .opt>div{display:flex;flex-direction:column;gap:6px;}
+  .opt label{font-family:var(--mono);font-size:.7rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;}
+  .seg{display:inline-flex;border:1.5px solid var(--linie);border-radius:6px;overflow:hidden;background:var(--papier2);}
+  .seg button{border:0;background:transparent;padding:7px 14px;font-size:.92rem;border-right:1px solid var(--linie);}
   .seg button:last-child{border-right:0;}
+  .seg button:hover:not(.an){background:var(--glas);}
   .seg button.an{background:var(--akzent);color:#fff;font-weight:700;}
-  .opt{display:flex;gap:18px;flex-wrap:wrap;}
-  .opt>div{display:flex;flex-direction:column;gap:5px;}
-  .opt label{font-size:.82rem;color:var(--muted);}
-  .modi{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;}
-  .modus{text-align:left;border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:3px;transition:transform .1s,border-color .1s;}
-  .modus:hover{transform:translateY(-2px);border-color:var(--akzent);}
-  .modus .ic{font-size:1.7rem;}
-  .modus b{font-size:1.02rem;}
-  .modus span{font-size:.86rem;color:var(--muted);}
-  .modus[disabled]{opacity:.45;cursor:not-allowed;transform:none;}
-  .btn{border:0;background:var(--akzent);color:#fff;font-weight:700;border-radius:12px;padding:10px 18px;}
+  .hinweis{margin-top:14px;font-family:var(--mono);font-size:.8rem;color:var(--muted);border-left:3px solid var(--akzent);padding:3px 0 3px 10px;}
+
+  /* Versuche (Übungsformen) */
+  .modi{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:12px;}
+  .modus{text-align:left;border:1px solid var(--linie);background:var(--papier2);border-radius:4px;padding:14px 14px 13px 14px;display:flex;gap:13px;align-items:flex-start;position:relative;
+    box-shadow:var(--schatten);transition:transform .15s,border-color .15s;background-image:repeating-linear-gradient(transparent 0 25px,rgba(23,135,125,.10) 25px 26px);}
+  .modus:hover:not([disabled]){transform:translateY(-3px) rotate(.4deg);border-color:var(--akzent);}
+  .modus .sym{width:46px;height:46px;border-radius:50%;border:2px solid var(--akzent);color:var(--akzent-d);display:grid;place-items:center;flex:none;background:var(--papier);}
+  .modus .sym svg{width:26px;height:26px;stroke-width:1.9;}
+  .modus .tx{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .modus .v{font-family:var(--mono);font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);}
+  .modus b{font-family:var(--serif);font-size:1.12rem;line-height:1.15;}
+  .modus .bs{font-size:.86rem;color:var(--muted);line-height:1.35;}
+  .modus[disabled]{opacity:.45;cursor:not-allowed;}
+
+  .btn{border:0;background:var(--akzent);color:#fff;font-weight:700;border-radius:6px;padding:10px 18px;box-shadow:0 2px 0 var(--akzent-d);display:inline-flex;gap:7px;align-items:center;justify-content:center;}
   .btn:hover{background:var(--akzent-d);}
-  .btn.zwei{background:var(--surface);color:var(--text);border:1px solid var(--border);}
+  .btn:active{transform:translateY(1px);box-shadow:none;}
+  .btn.zwei{background:var(--papier);color:var(--text);border:1.5px solid var(--linie);box-shadow:0 2px 0 var(--linie);}
   .btn.zwei:hover{border-color:var(--akzent);}
-  .btn.klein{padding:6px 12px;font-size:.88rem;}
-  .link{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:.85rem;padding:2px;}
-  /* Runde */
-  .fortschritt{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap;}
-  .fortschritt .bar{flex:1;min-width:140px;height:10px;border-radius:99px;background:var(--border);overflow:hidden;}
-  .fortschritt .bar>i{display:block;height:100%;background:var(--akzent);transition:width .3s;}
-  .st{font-weight:700;font-size:.92rem;white-space:nowrap;}
-  .st.ok{color:var(--ok);} .st.bad{color:var(--bad);} .st.pt{color:var(--akzent-d);}
-  .frage{text-align:center;padding:26px 14px 22px;}
-  .frage .lab{font-size:.82rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
-  .frage .gross{font-size:2.3rem;font-weight:800;margin:6px 0 2px;overflow-wrap:anywhere;}
-  .frage .kat-tag{font-size:.82rem;color:var(--muted);}
-  .antworten{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;}
+
+  /* Fortschritt in der Runde */
+  .lauf{display:flex;gap:14px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
+  .segs{flex:1;min-width:150px;display:flex;gap:4px;}
+  .segs i{flex:1;height:10px;border-radius:2px;background:var(--papier);border:1.5px solid var(--linie);}
+  .segs i.ok{background:var(--ok);border-color:var(--ok);}
+  .segs i.bad{background:var(--bad);border-color:var(--bad);}
+  .segs i.cur{border-color:var(--akzent);box-shadow:0 0 0 2px rgba(23,135,125,.25);}
+  .glatt{flex:1;min-width:150px;height:10px;border-radius:2px;background:var(--papier);border:1.5px solid var(--linie);overflow:hidden;}
+  .glatt>i{display:block;height:100%;background:var(--akzent);transition:width .3s;}
+  .zaehl{font-family:var(--mono);font-size:.84rem;font-weight:700;white-space:nowrap;display:inline-flex;gap:5px;align-items:center;}
+  .zaehl.ok{color:var(--ok);} .zaehl.bad{color:var(--bad);} .zaehl.pt{color:var(--akzent-d);} .zaehl.n{color:var(--muted);}
+  .zaehl svg{width:15px;height:15px;stroke-width:2.6;}
+
+  /* Aufgabe: Präparate-Etikett */
+  .etk{position:relative;margin:14px auto 18px;max-width:560px;background:#FFFEFA;border:1px solid #D8D1BC;border-radius:3px;padding:26px 20px 20px;text-align:center;box-shadow:var(--schatten);
+    background-image:repeating-linear-gradient(transparent 0 31px,rgba(23,135,125,.10) 31px 32px);}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .etk{background-color:#F6F2E6;color:#1D2B29;} }
+  .etk::before,.etk::after{content:'';position:absolute;top:-11px;width:76px;height:22px;background:rgba(232,205,110,.55);border:1px solid rgba(190,160,60,.25);}
+  .etk::before{left:22px;transform:rotate(-4deg);} .etk::after{right:22px;transform:rotate(3deg);}
+  .etk .lab{font-family:var(--mono);font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:#6A7571;display:flex;justify-content:center;gap:8px;align-items:center;}
+  .etk .lab svg{width:15px;height:15px;stroke-width:2;}
+  .etk .gross{font-size:2.25rem;font-weight:800;margin:12px 0 8px;overflow-wrap:anywhere;line-height:1.12;color:#1D2B29;}
+  .etk .gross.la{font-family:var(--serif);font-style:italic;font-weight:700;}
+  .etk .tag{font-family:var(--mono);font-size:.74rem;color:#6A7571;display:flex;justify-content:center;gap:10px;align-items:center;flex-wrap:wrap;}
+  .etk .tag svg{width:15px;height:15px;stroke-width:2;}
+  .stufe{display:inline-flex;gap:3px;}
+  .stufe i{width:8px;height:8px;border-radius:50%;border:1.5px solid #6A7571;}
+  .stufe i.an{background:var(--akzent);border-color:var(--akzent);}
+
+  .antworten{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
   .antworten.drei{grid-template-columns:1fr;}
-  .ant{border:2px solid var(--border);background:var(--surface);border-radius:14px;padding:14px 12px;font-size:1.1rem;font-weight:700;text-align:left;display:flex;gap:10px;align-items:center;min-height:58px;}
-  .ant:hover:not([disabled]){border-color:var(--akzent);background:var(--soft);}
-  .ant .nr{flex:none;width:26px;height:26px;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-size:.8rem;color:var(--muted);}
-  .ant.ok{border-color:var(--ok);background:var(--ok-soft);}
-  .ant.bad{border-color:var(--bad);background:var(--bad-soft);}
+  .ant{border:1px solid var(--linie);border-left:6px solid var(--akzent);background:var(--papier2);border-radius:3px;padding:13px 12px;font-size:1.12rem;font-weight:700;text-align:left;display:flex;gap:11px;align-items:center;min-height:58px;box-shadow:var(--schatten);transition:transform .12s;}
+  .ant .nr{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--muted);display:grid;place-items:center;font-family:var(--mono);font-size:.78rem;color:var(--muted);}
+  .ant:hover:not([disabled]){transform:translateX(3px);background:var(--glas);}
+  .ant.ok{border-left-color:var(--ok);background:var(--ok-soft);} .ant.ok .nr{background:var(--ok);border-color:var(--ok);color:#fff;}
+  .ant.bad{border-left-color:var(--bad);background:var(--bad-soft);} .ant.bad .nr{background:var(--bad);border-color:var(--bad);color:#fff;}
   .ant[disabled]{cursor:default;}
-  .rueck{margin-top:14px;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
-  .rueck.ok{background:var(--ok-soft);border:1px solid var(--ok);}
-  .rueck.bad{background:var(--bad-soft);border:1px solid var(--bad);}
+  .tippen{display:flex;gap:8px;}
+  .tippen input{flex:1;border:1.5px solid var(--linie);border-bottom:3px solid var(--akzent);background:var(--papier);border-radius:4px;padding:12px 14px;font-family:var(--serif);font-style:italic;font-size:1.25rem;min-width:0;}
+  .tippen input:focus{outline:none;box-shadow:0 0 0 3px rgba(23,135,125,.2);}
+
+  /* Rückmeldung mit Stempel */
+  .rueck{margin-top:16px;border-radius:4px;padding:12px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:1px solid var(--linie);background:var(--papier2);}
+  .rueck.ok{border-color:var(--ok);background:var(--ok-soft);} .rueck.bad{border-color:var(--bad);background:var(--bad-soft);}
   .rueck .tx{flex:1;min-width:200px;}
-  .rueck .tx b{font-size:1.05rem;}
-  .merk{font-size:.88rem;color:var(--muted);margin-top:2px;}
-  .tippen{display:flex;gap:8px;margin-top:6px;}
-  .tippen input{flex:1;border:2px solid var(--border);background:var(--surface);border-radius:12px;padding:12px 14px;font-size:1.15rem;min-width:0;}
-  .tippen input:focus{outline:none;border-color:var(--akzent);}
+  .merk{font-size:.9rem;color:var(--muted);margin-top:4px;}
+  .merk b{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--akzent-d);margin-right:6px;}
+  .stempel{font-family:var(--mono);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:.95rem;border:3px double currentColor;border-radius:5px;padding:5px 10px;transform:rotate(-6deg);animation:stempel .28s cubic-bezier(.3,1.6,.5,1);flex:none;}
+  .stempel.ok{color:var(--ok);} .stempel.bad{color:var(--bad);}
+  @keyframes stempel{from{transform:rotate(-6deg) scale(1.7);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
+
   /* Paare */
-  .paare{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;}
-  .paare .spalte{display:flex;flex-direction:column;gap:8px;}
-  .pk{border:2px solid var(--border);background:var(--surface);border-radius:12px;padding:12px;font-weight:700;text-align:center;min-height:50px;}
+  .paare{display:grid;grid-template-columns:1fr 1fr;gap:10px 26px;}
+  .paare .spalte{display:flex;flex-direction:column;gap:9px;}
+  .pk{border:1px solid var(--linie);background:var(--papier2);border-radius:3px;padding:12px;font-weight:700;text-align:center;min-height:50px;box-shadow:var(--schatten);position:relative;}
+  .pk.la{font-family:var(--serif);font-style:italic;}
   .pk:hover:not([disabled]){border-color:var(--akzent);}
-  .pk.sel{border-color:var(--akzent);background:var(--soft);}
-  .pk.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);opacity:.75;}
+  .pk.sel{border-color:var(--akzent);background:var(--glas);box-shadow:0 0 0 2px var(--akzent);}
+  .pk.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);opacity:.8;box-shadow:none;}
   .pk.bad{border-color:var(--bad);background:var(--bad-soft);animation:wackel .35s;}
   @keyframes wackel{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
   /* Lernkarten */
-  .lk-wrap{perspective:1000px;margin:6px 0 14px;}
-  .lk{position:relative;height:230px;transition:transform .45s;transform-style:preserve-3d;cursor:pointer;}
+  .lk-wrap{perspective:1100px;margin:10px auto 16px;max-width:560px;}
+  .lk{position:relative;height:250px;transition:transform .5s;transform-style:preserve-3d;cursor:pointer;}
   .lk.um{transform:rotateY(180deg);}
-  .lk>div{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;border:2px solid var(--border);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center;}
-  .lk .hinten{transform:rotateY(180deg);background:var(--soft);border-color:var(--akzent);}
-  .lk .gross{font-size:2.2rem;font-weight:800;overflow-wrap:anywhere;}
-  .lk .lab{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
-  .lk .tipp{position:absolute;bottom:10px;font-size:.8rem;color:var(--muted);}
-  /* Ergebnis */
-  .erg{text-align:center;padding:24px 14px;}
-  .erg .sterne{font-size:2.2rem;letter-spacing:6px;}
-  .erg .gross{font-size:2.4rem;font-weight:800;margin:4px 0;}
-  .liste{text-align:left;margin:16px 0 4px;}
-  .liste .z{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);}
+  .lk>div{position:absolute;inset:0;backface-visibility:hidden;border-radius:4px;border:1px solid #D8D1BC;background:#FFFEFA;color:#1D2B29;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center;box-shadow:var(--schatten);gap:6px;}
+  .lk .vorne{background-image:linear-gradient(90deg,transparent 46px,rgba(200,70,60,.35) 46px 48px,transparent 48px),repeating-linear-gradient(transparent 0 31px,rgba(23,135,125,.14) 31px 32px);}
+  .lk .hinten{transform:rotateY(180deg);background:var(--glas);border:2px solid var(--akzent);color:var(--text);}
+  .lk .gross{font-size:2.2rem;font-weight:800;overflow-wrap:anywhere;line-height:1.15;}
+  .lk .gross.la{font-family:var(--serif);font-style:italic;}
+  .lk .lab{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:#6A7571;}
+  .hinten .lab{color:var(--akzent-d);}
+  .lk .tipp{position:absolute;bottom:10px;font-family:var(--mono);font-size:.7rem;color:#6A7571;}
+  .knoepfe{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+
+  /* Befund */
+  .erg{text-align:center;padding:26px 16px 22px;max-width:640px;margin:0 auto 18px;}
+  .erg .titel{font-family:var(--mono);font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
+  .erg .stempel{display:inline-block;font-size:1.5rem;margin:14px 0 10px;padding:8px 18px;}
+  .erg .gross{font-family:var(--serif);font-size:2rem;font-weight:700;margin:4px 0;}
+  .sterne{display:flex;gap:8px;justify-content:center;margin:6px 0;}
+  .sterne svg{width:30px;height:30px;stroke-width:1.8;color:var(--gold);}
+  .sterne svg.an{fill:var(--gold);} .sterne svg.aus{color:var(--linie);}
+  .liste{text-align:left;margin:18px 0 4px;font-size:.98rem;}
+  .liste h3{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 4px;}
+  .liste .z{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--linie);}
   .liste .z:last-child{border:0;}
-  .liste .z span:last-child{font-weight:700;color:var(--bad);text-align:right;}
-  .knoepfe{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
-  .hinweis{background:var(--soft);border-radius:10px;padding:8px 12px;font-size:.88rem;margin-top:10px;}
-  @media (max-width:560px){ .antworten{grid-template-columns:1fr;} .frage .gross{font-size:1.9rem;} .paare{gap:8px;} }
+  .liste .z span:last-child{font-family:var(--serif);font-style:italic;font-weight:700;color:var(--bad);text-align:right;}
+  .fuss{text-align:center;font-family:var(--mono);font-size:.8rem;color:var(--muted);}
+  @media (max-width:560px){ .antworten{grid-template-columns:1fr;} .etk .gross{font-size:1.85rem;} .paare{gap:8px 12px;} .kopf h1{font-size:1.3rem;} .klebe{display:none;} }
   @media (prefers-reduced-motion: reduce){ *{transition:none !important;animation:none !important;} }
 </style>
 </head>
@@ -125,17 +204,43 @@
 (function(){
 'use strict';
 
+/* ---------- Symbole: eigene Linienzeichnungen (viewBox 48) ---------- */
+var IC = {
+  lupe:'<circle cx="20" cy="20" r="12"/><path d="M29 29l13 13"/><path d="M14 18a7 7 0 016-5"/>',
+  koerper:'<circle cx="24" cy="8" r="5"/><path d="M24 14v17M12 20l12-4 12 4M24 31l-8 14M24 31l8 14"/>',
+  organe:'<path d="M24 42C9 32 6 22 10 15c4-6 12-4 14 2 2-6 10-8 14-2 4 7 1 17-14 27z"/><path d="M17 15c-3 0-5 2-5 5"/>',
+  kreislauf:'<path d="M24 5C17 16 11 23 11 31a13 13 0 0026 0c0-8-6-15-13-26z"/><path d="M17 32a7 7 0 007 7"/>',
+  knochen:'<path d="M9 14a5 5 0 117-5l2 3 11 11 3 2a5 5 0 11-5 7l-2-3L14 18l-3-2a5 5 0 01-2-2z" transform="translate(0 4)"/>',
+  muskeln:'<path d="M3 24C12 11 36 11 45 24 36 37 12 37 3 24z"/><path d="M12 24c8-5 16-5 24 0M12 24c8 5 16 5 24 0M24 15v18"/>',
+  zellen:'<circle cx="24" cy="24" r="18"/><circle cx="21" cy="22" r="7"/><circle cx="21" cy="22" r="2.5"/><circle cx="33" cy="32" r="2"/><circle cx="34" cy="17" r="1.6"/><path d="M13 35c3 2 6 2 8 1"/>',
+  pflanzen:'<path d="M24 44V22"/><path d="M24 30C13 30 8 24 8 15c10 0 16 5 16 15z"/><path d="M24 24c0-9 6-14 16-14 0 9-6 14-16 14z"/>',
+  baeume:'<path d="M24 44V30M24 36l-6-6M24 33l6-5"/><path d="M24 30C14 30 8 25 8 18S14 5 24 5s16 6 16 13-6 12-16 12z"/>',
+  tiere:'<ellipse cx="24" cy="32" rx="10" ry="8"/><circle cx="9" cy="22" r="4"/><circle cx="18" cy="12" r="4"/><circle cx="30" cy="12" r="4"/><circle cx="39" cy="22" r="4"/>',
+  zuordnen:'<circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="10"/><circle cx="24" cy="24" r="2.5"/>',
+  mc:'<path d="M6 11l4 4 7-8M6 25l4 4 7-8"/><path d="M24 11h18M24 25h18M24 39h18"/><circle cx="10" cy="39" r="3.5"/>',
+  tippen:'<rect x="4" y="12" width="40" height="24" rx="3"/><path d="M10 19h3M17 19h3M24 19h3M31 19h3M38 19h0M10 25h3M17 25h3M24 25h3M31 25h3M38 25h0M15 31h18"/>',
+  paare:'<circle cx="10" cy="14" r="5"/><circle cx="38" cy="34" r="5"/><path d="M15 14h8c6 0 4 20 10 20h0"/>',
+  karten:'<rect x="9" y="5" width="30" height="22" rx="3"/><rect x="5" y="15" width="30" height="22" rx="3" fill="var(--papier)"/><path d="M11 24h18M11 30h12"/>',
+  wdh:'<path d="M40 24a16 16 0 01-28 10.5M8 24A16 16 0 0136 13.5"/><path d="M36 5v9h-9M12 43v-9h9"/>',
+  stern:'<path d="M24 5l5.6 12 13 1.6-9.6 9 2.6 13L24 34l-11.6 6.6 2.6-13-9.6-9 13-1.6z"/>',
+  haken:'<path d="M8 25l10 10L40 12"/>',
+  kreuz:'<path d="M12 12l24 24M36 12L12 36"/>',
+  feuer:'<path d="M24 4c2 8 12 12 12 24a12 12 0 01-24 0c0-5 3-8 5-10 0 4 2 6 4 6 0-8-1-12 3-20z"/>',
+  zurueck:'<path d="M30 8L14 24l16 16"/>'
+};
+function svg(n, cls){ return '<svg class="i'+(cls ? ' '+cls : '')+'" viewBox="0 0 48 48" aria-hidden="true">'+(IC[n] || '')+'</svg>'; }
+
 /* ---------- Kategorien ---------- */
 var KATS = [
-  {id:'koerper',  ic:'🧍', name:'Menschlicher Körper'},
-  {id:'organe',   ic:'🫀', name:'Organe'},
-  {id:'kreislauf',ic:'🩸', name:'Blut & Kreislauf'},
-  {id:'knochen',  ic:'🦴', name:'Knochen & Gelenke'},
-  {id:'muskeln',  ic:'💪', name:'Muskeln & Nerven'},
-  {id:'zellen',   ic:'🔬', name:'Zellen & Mikroben'},
-  {id:'pflanzen', ic:'🌿', name:'Pflanzen & Pilze'},
-  {id:'baeume',   ic:'🌳', name:'Bäume & Blumen'},
-  {id:'tiere',    ic:'🐾', name:'Tiere'}
+  {id:'koerper',  name:'Menschlicher Körper'},
+  {id:'organe',   name:'Organe'},
+  {id:'kreislauf',name:'Blut & Kreislauf'},
+  {id:'knochen',  name:'Knochen & Gelenke'},
+  {id:'muskeln',  name:'Muskeln & Nerven'},
+  {id:'zellen',   name:'Zellen & Mikroben'},
+  {id:'pflanzen', name:'Pflanzen & Pilze'},
+  {id:'baeume',   name:'Bäume & Blumen'},
+  {id:'tiere',    name:'Tiere'}
 ];
 
 /* ---------- Wortliste: [Kategorie, Deutsch, Latein, Stufe, Merkhilfe, Alternativen] ---------- */
@@ -358,6 +463,7 @@ var LV_NAME = {'1':'leicht','2':'mittel','3':'schwierig','0':'gemischt'};
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function mischen(a){ a = a.slice(); for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function norm(s){ return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+function stufe(n){ return '<span class="stufe" title="'+LV_NAME[n]+'">'+[1,2,3].map(function(i){ return '<i'+(i <= n ? ' class="an"' : '')+'></i>'; }).join('')+'</span>'; }
 
 /* ---------- Speicher (nur auf dem Gerät) ---------- */
 var KEY = 'lbio_v1';
@@ -413,48 +519,49 @@ function falschwahl(w, n, feld){   // Ablenker: gleiche Kategorie bevorzugt, Gle
 /* ---------- Zustand ---------- */
 var app = document.getElementById('app');
 var Z = null;   // laufende Runde
-var umlaut = false;
 
 /* ---------- Startseite ---------- */
 function katStat(id){
   var l = W.filter(function(w){ return w.k === id; });
   return {n:l.length, g:l.filter(gemeistert).length};
 }
+function titelKopf(){
+  return '<div class="kopf"><div class="lupe">'+svg('lupe')+'</div><h1>Biologie auf Latein<small>Laborjournal · Fachbegriffe</small></h1><span class="platz"></span>';
+}
 function startseite(){
   Z = null;
   var gesamt = W.length, ger = W.filter(gemeistert).length, schw = W.filter(schwach).length;
   var p = pool(), ps = poolSchwach();
-  var h = '<div class="kopf"><h1>🏛️ Biologie auf Latein<small>Lerne die lateinischen Fachbegriffe, vom Cor bis zum Femur.</small></h1>'+
-    '<span class="chip" title="Begriffe, die du mindestens zweimal in Folge richtig hattest">✅ '+ger+' von '+gesamt+' gelernt</span></div>';
+  var h = titelKopf()+'<span class="klebe" title="Begriffe, die du mindestens zweimal in Folge richtig hattest">gelernt <b>'+ger+'</b> / '+gesamt+'</span></div>';
 
-  h += '<div class="karte"><h2>1 · Themen wählen <span class="klein"><button class="link" data-a="alle">alle</button> · <button class="link" data-a="keine">keine</button></span></h2><div class="kats">';
+  h += '<div class="blatt"><h2><span><span class="nr">1</span>Präparate wählen</span><span class="klein"><button class="link" data-a="alle">alle</button> · <button class="link" data-a="keine">nur eins</button></span></h2><div class="traeger">';
   KATS.forEach(function(k){
     var s = katStat(k.id), an = cfg.kats.indexOf(k.id) >= 0;
-    h += '<button class="kat'+(an ? ' an' : '')+'" data-k="'+k.id+'" aria-pressed="'+an+'"><span class="ic">'+k.ic+'</span><span class="tx"><span class="nm">'+esc(k.name)+'</span>'+
-      '<div class="balken"><i style="width:'+Math.round(s.g / s.n * 100)+'%"></i></div><span class="zahl">'+s.g+' / '+s.n+' gelernt</span></span></button>';
+    h += '<button class="slide'+(an ? ' an' : '')+'" data-k="'+k.id+'" aria-pressed="'+an+'"><span class="glas">'+svg(k.id)+'</span><span class="etikett"><span class="nm">'+esc(k.name)+'</span>'+
+      '<span class="faerbung" aria-hidden="true"><i style="width:'+Math.round(s.g / s.n * 100)+'%"></i></span><span class="zahl">'+s.g+' von '+s.n+' gelernt</span></span></button>';
   });
   h += '</div></div>';
 
-  h += '<div class="karte"><h2>2 · Einstellungen</h2><div class="opt">'+
+  h += '<div class="blatt"><h2><span><span class="nr">2</span>Versuchsaufbau</span></h2><div class="opt">'+
     '<div><label>Schwierigkeit</label><div class="seg" data-seg="lv">'+
       [['1','leicht'],['2','mittel'],['3','schwierig'],['0','gemischt']].map(function(x){ return '<button data-v="'+x[0]+'" class="'+(cfg.lv === x[0] ? 'an' : '')+'">'+x[1]+'</button>'; }).join('')+'</div></div>'+
     '<div><label>Aufgaben pro Runde</label><div class="seg" data-seg="n">'+
       [5,10,20].map(function(x){ return '<button data-v="'+x+'" class="'+(cfg.n === x ? 'an' : '')+'">'+x+'</button>'; }).join('')+'</div></div>'+
     '<div><label>Richtung</label><div class="seg" data-seg="dir">'+
       [['dl','Deutsch → Latein'],['ld','Latein → Deutsch'],['mix','gemischt']].map(function(x){ return '<button data-v="'+x[0]+'" class="'+(cfg.dir === x[0] ? 'an' : '')+'">'+x[1]+'</button>'; }).join('')+'</div></div>'+
-    '</div><div class="hinweis">'+p.length+' Begriffe in dieser Auswahl'+(p.length < 4 ? ' – wähle mehr Themen oder «gemischt», sonst reicht es nicht für eine Runde.' : '.')+'</div></div>';
+    '</div><div class="hinweis">'+p.length+' Begriffe in dieser Auswahl'+(p.length < 4 ? ' – wähle mehr Präparate oder «gemischt», sonst reicht es nicht für eine Runde.' : '.')+'</div></div>';
 
   var ok = p.length >= 4;
-  h += '<div class="karte"><h2>3 · Üben</h2><div class="modi">'+
-    modus('zuordnen','🎯','Zuordnen','Ein Begriff erscheint, wähle die passende Übersetzung aus drei Möglichkeiten.', ok)+
-    modus('mc','🔤','Multiple Choice','Vier Antworten, nur eine stimmt. Tasten 1 bis 4 gehen auch.', ok)+
-    modus('tippen','⌨️','Eintippen','Schreib die Übersetzung selbst. Gross-/Kleinschreibung ist egal.', p.length >= 1)+
-    modus('paare','🧩','Paare verbinden','Deutsche und lateinische Begriffe durcheinander: verbinde, was zusammengehört.', p.length >= 3)+
-    modus('karten','🗂️','Lernkarten','Karte umdrehen, dann «Gewusst» oder «Nochmal». Gut zum ersten Kennenlernen.', p.length >= 1)+
-    modus('wdh','🔁','Schwächen wiederholen', schw ? schw+' Begriffe, die du noch nicht sicher kannst, kommen nochmal dran.' : 'Noch nichts zu wiederholen. Falsche Antworten landen automatisch hier.', ps.length >= 1)+
+  h += '<div class="blatt"><h2><span><span class="nr">3</span>Versuch durchführen</span></h2><div class="modi">'+
+    modus('zuordnen','V1','Zuordnen','Ein Begriff erscheint, wähle die passende Übersetzung aus drei Möglichkeiten.', ok)+
+    modus('mc','V2','Multiple Choice','Vier Antworten, nur eine stimmt. Die Tasten 1 bis 4 gehen auch.', ok)+
+    modus('tippen','V3','Eintippen','Schreib die Übersetzung selbst. Gross-/Kleinschreibung ist egal.', p.length >= 1)+
+    modus('paare','V4','Paare verbinden','Deutsche und lateinische Begriffe durcheinander: verbinde, was zusammengehört.', p.length >= 3)+
+    modus('karten','V5','Lernkarten','Karte umdrehen, dann «Gewusst» oder «Nochmal». Gut zum ersten Kennenlernen.', p.length >= 1)+
+    modus('wdh','V6','Schwächen wiederholen', schw ? schw+' Begriffe, die du noch nicht sicher kannst, kommen nochmal dran.' : 'Noch nichts zu wiederholen. Falsche Antworten landen automatisch hier.', ps.length >= 1)+
     '</div></div>';
 
-  h += '<div style="text-align:center"><button class="link" id="reset">Lernstand zurücksetzen</button></div>';
+  h += '<div class="fuss"><button class="link" id="reset">Lernstand zurücksetzen</button></div>';
   app.innerHTML = h;
 
   app.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){
@@ -482,35 +589,51 @@ function startseite(){
     }
   };
 }
-function modus(id, ic, name, txt, ok){
-  return '<button class="modus" data-m="'+id+'"'+(ok ? '' : ' disabled')+'><span class="ic">'+ic+'</span><b>'+name+'</b><span>'+esc(txt)+'</span></button>';
+function modus(id, v, name, txt, ok){
+  return '<button class="modus" data-m="'+id+'"'+(ok ? '' : ' disabled')+'><span class="sym">'+svg(id)+'</span><span class="tx"><span class="v">Versuch '+v.slice(1)+'</span><b>'+name+'</b><span class="bs">'+esc(txt)+'</span></span></button>';
 }
 
 /* ---------- Runde starten ---------- */
-function starten(m){
-  var quelle = m === 'wdh' ? poolSchwach() : pool();
-  if(!quelle.length) return;
-  var wort = ziehen(quelle, m === 'paare' ? Math.max(cfg.n, 5) : cfg.n);
-  Z = {m:m, q:wort, i:0, pts:0, ok:0, nok:0, serie:0, fehl:[], fertig:false, antwort:null};
+function neueRunde(m, wort){
+  Z = {m:m, q:wort, i:0, pts:0, ok:0, nok:0, serie:0, fehl:[], res:[], fertig:false, antwort:null};
   if(m === 'paare'){ Z.seite = 0; Z.proSeite = 5; paarSeite(); }
   else if(m === 'karten'){ Z.deck = wort.slice(); Z.total = wort.length; Z.gewusst = 0; Z.umgedreht = false; karte(); }
   else frage();
 }
+function starten(m){
+  var quelle = m === 'wdh' ? poolSchwach() : pool();
+  if(!quelle.length) return;
+  neueRunde(m, ziehen(quelle, m === 'paare' ? Math.max(cfg.n, 5) : cfg.n));
+}
 function richtungFuer(){ return cfg.dir === 'mix' ? (Math.random() < .5 ? 'dl' : 'ld') : cfg.dir; }
-function kopf(titel){
+var MODUS_TITEL = {zuordnen:'Zuordnen', mc:'Multiple Choice', tippen:'Eintippen', paare:'Paare verbinden', karten:'Lernkarten', wdh:'Schwächen wiederholen'};
+var quizModi = ['zuordnen','mc','tippen','wdh'];
+function kopf(){
   var total = Z.m === 'karten' ? Z.total : Z.q.length;
   var done = Z.m === 'karten' ? Z.gewusst : (Z.m === 'paare' ? Z.ok : Z.i);
   var pct = Math.round(done / total * 100);
-  return '<div class="kopf"><button class="btn zwei klein" id="zurueck">← Start</button><h1 style="font-size:1.1rem">'+titel+'</h1></div>'+
-    '<div class="fortschritt"><span class="st">'+Math.min(done + (Z.m === 'karten' || Z.m === 'paare' || Z.fertig ? 0 : 1), total)+' / '+total+'</span>'+
-    '<div class="bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
-    '<span class="st ok">✓ '+Z.ok+'</span><span class="st bad">✗ '+Z.nok+'</span><span class="st pt">⭐ '+Z.pts+(Z.serie >= 3 ? ' 🔥'+Z.serie : '')+'</span></div>';
+  var balken;
+  if(quizModi.indexOf(Z.m) >= 0){
+    balken = '<div class="segs" role="progressbar" aria-valuenow="'+Z.i+'" aria-valuemin="0" aria-valuemax="'+total+'">'+Z.q.map(function(_, i){
+      return '<i class="'+(i < Z.res.length ? (Z.res[i] ? 'ok' : 'bad') : (i === Z.i ? 'cur' : ''))+'"></i>';
+    }).join('')+'</div>';
+  }else balken = '<div class="glatt" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>';
+  var nr = quizModi.indexOf(Z.m) >= 0 ? '<span class="zaehl n">'+Math.min(Z.i + 1, total)+' / '+total+'</span>' : '';
+  return '<div class="kopf"><button class="btn-zurueck" id="zurueck">'+svg('zurueck')+' Start</button><h1 style="font-size:1.15rem">'+MODUS_TITEL[Z.m]+'</h1></div>'+
+    '<div class="lauf">'+nr+balken+
+    '<span class="zaehl ok">'+svg('haken')+'<span id="zOk">'+Z.ok+'</span></span><span class="zaehl bad">'+svg('kreuz')+'<span id="zBad">'+Z.nok+'</span></span>'+
+    '<span class="zaehl pt">'+svg('stern')+'<span id="zPt">'+Z.pts+'</span><span id="zSerie">'+serieTxt()+'</span></span></div>';
+}
+function serieTxt(){ return Z && Z.serie >= 3 ? ' · Serie '+Z.serie : ''; }
+function refreshStats(){
+  var a = document.getElementById('zOk'); if(!a) return;
+  a.textContent = Z.ok; document.getElementById('zBad').textContent = Z.nok;
+  document.getElementById('zPt').textContent = Z.pts; document.getElementById('zSerie').textContent = serieTxt();
 }
 function zurueckBinden(){
   var z = document.getElementById('zurueck');
   if(z) z.onclick = function(){ Z = null; startseite(); };
 }
-var MODUS_TITEL = {zuordnen:'🎯 Zuordnen', mc:'🔤 Multiple Choice', tippen:'⌨️ Eintippen', paare:'🧩 Paare verbinden', karten:'🗂️ Lernkarten', wdh:'🔁 Schwächen wiederholen'};
 
 /* ---------- Frage (Zuordnen / MC / Eintippen / Wiederholen) ---------- */
 function frage(){
@@ -523,14 +646,14 @@ function frage(){
   Z.cur = {w:w, dir:dir, zu:zuFeld, opts:opts, tippen:tippen};
   Z.antwort = null;
 
-  var h = kopf(MODUS_TITEL[Z.m]);
-  h += '<div class="karte"><div class="frage"><div class="lab">'+(dir === 'dl' ? 'Deutsch → Latein' : 'Latein → Deutsch')+'</div>'+
-    '<div class="gross">'+esc(w[vonFeld])+'</div><div class="kat-tag">'+KAT[w.k].ic+' '+esc(KAT[w.k].name)+' · '+LV_NAME[w.lv]+'</div></div>';
+  var h = kopf();
+  h += '<div class="blatt"><div class="etk"><div class="lab">'+(dir === 'dl' ? 'Deutsch → Latein' : 'Latein → Deutsch')+'</div>'+
+    '<div class="gross'+(vonFeld === 'la' ? ' la' : '')+'">'+esc(w[vonFeld])+'</div><div class="tag">'+svg(w.k)+'<span>'+esc(KAT[w.k].name)+'</span>'+stufe(w.lv)+'</div></div>';
   if(tippen){
     h += '<div class="tippen"><input id="eing" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Lateinisch eintippen …" aria-label="Lateinische Übersetzung"><button class="btn" id="pruef">Prüfen</button></div>';
   }else{
     h += '<div class="antworten'+(anz === 3 ? ' drei' : '')+'">'+opts.map(function(o, i){
-      return '<button class="ant" data-i="'+i+'"><span class="nr">'+(i + 1)+'</span><span>'+esc(o[zuFeld])+'</span></button>';
+      return '<button class="ant" data-i="'+i+'"><span class="nr">'+(i + 1)+'</span><span'+(zuFeld === 'la' ? ' style="font-family:var(--serif);font-style:italic"' : '')+'>'+esc(o[zuFeld])+'</span></button>';
     }).join('')+'</div>';
   }
   h += '<div id="rueck"></div></div>';
@@ -576,23 +699,19 @@ function bewerten(ist, gewaehlt){
   }else{
     falsch(w.id); Z.nok++; Z.serie = 0; Z.fehl.push(w);
   }
+  Z.res.push(ist);
   speichern();
   var letzte = Z.i + 1 >= Z.q.length;
   var txt;
-  if(ist) txt = '<b>✅ Richtig!</b> '+esc(w.de)+' = <b>'+esc(w.la)+'</b>'+(bonus ? ' <span class="klein">(+'+(10 + bonus)+' Punkte, Serie '+Z.serie+')</span>' : ' <span class="klein">(+10 Punkte)</span>');
-  else txt = '<b>❌ Leider falsch.</b> '+esc(w.de)+' heisst <b>'+esc(w.la)+'</b>.'+(gewaehlt && c.tippen ? ' <span class="klein">Du hast «'+esc(gewaehlt.la)+'» geschrieben.</span>' : '');
+  if(ist) txt = '<b>'+esc(w.de)+' = <span style="font-family:var(--serif);font-style:italic">'+esc(w.la)+'</span></b> <span class="klein">(+'+(10 + bonus)+' Punkte'+(bonus ? ', Serie '+Z.serie : '')+')</span>';
+  else txt = '<b>'+esc(w.de)+' heisst <span style="font-family:var(--serif);font-style:italic">'+esc(w.la)+'</span>.</b>'+(gewaehlt && c.tippen ? ' <span class="klein">Du hast «'+esc(gewaehlt.la)+'» geschrieben.</span>' : '');
   var r = document.getElementById('rueck');
   r.className = 'rueck '+(ist ? 'ok' : 'bad');
-  r.innerHTML = '<div class="tx">'+txt+(w.h ? '<div class="merk">💡 '+esc(w.h)+'</div>' : '')+'</div><button class="btn" id="weiter">'+(letzte ? 'Ergebnis' : 'Weiter')+' ↵</button>';
+  r.innerHTML = '<span class="stempel '+(ist ? 'ok' : 'bad')+'">'+(ist ? 'Richtig' : 'Falsch')+'</span><div class="tx">'+txt+(w.h ? '<div class="merk"><b>Merke</b>'+esc(w.h)+'</div>' : '')+'</div><button class="btn" id="weiter">'+(letzte ? 'Befund' : 'Weiter')+'</button>';
   var wb = document.getElementById('weiter');
   wb.onclick = weiter; wb.focus();
-  var kopfEl = app.querySelector('.fortschritt'); if(kopfEl) refreshStats();
-}
-function refreshStats(){
-  var o = app.querySelector('.fortschritt'); if(!o) return;
-  o.querySelector('.st.ok').textContent = '✓ '+Z.ok;
-  o.querySelector('.st.bad').textContent = '✗ '+Z.nok;
-  o.querySelector('.st.pt').textContent = '⭐ '+Z.pts+(Z.serie >= 3 ? ' 🔥'+Z.serie : '');
+  refreshStats();
+  var seg = app.querySelectorAll('.segs i'); if(seg[Z.i]){ seg[Z.i].className = ist ? 'ok' : 'bad'; }
 }
 function weiter(){
   Z.i++;
@@ -608,11 +727,11 @@ function paarSeite(){
   zeichnePaare();
 }
 function zeichnePaare(){
-  var h = kopf(MODUS_TITEL.paare);
-  h += '<div class="karte"><div class="klein" style="margin-bottom:10px">Tippe links einen deutschen Begriff an, dann rechts die lateinische Übersetzung. (Seite '+(Z.seite + 1)+' von '+Math.ceil(Z.q.length / Z.proSeite)+')</div><div class="paare"><div class="spalte" id="pl">'+
+  var h = kopf();
+  h += '<div class="blatt"><div class="hinweis" style="margin:0 0 14px">Tippe links einen deutschen Begriff an, dann rechts die lateinische Übersetzung. Seite '+(Z.seite + 1)+' von '+Math.ceil(Z.q.length / Z.proSeite)+'.</div><div class="paare"><div class="spalte" id="pl">'+
     Z.links.map(function(w){ return '<button class="pk'+(Z.gepaart[w.id] ? ' ok' : '')+(Z.sel === w.id ? ' sel' : '')+'" data-l="'+w.id+'"'+(Z.gepaart[w.id] ? ' disabled' : '')+'>'+esc(w.de)+'</button>'; }).join('')+
     '</div><div class="spalte" id="pr">'+
-    Z.rechts.map(function(w){ return '<button class="pk'+(Z.gepaart[w.id] ? ' ok' : '')+'" data-r="'+w.id+'"'+(Z.gepaart[w.id] ? ' disabled' : '')+'>'+esc(w.la)+'</button>'; }).join('')+
+    Z.rechts.map(function(w){ return '<button class="pk la'+(Z.gepaart[w.id] ? ' ok' : '')+'" data-r="'+w.id+'"'+(Z.gepaart[w.id] ? ' disabled' : '')+'>'+esc(w.la)+'</button>'; }).join('')+
     '</div></div><div id="rueck"></div></div>';
   app.innerHTML = h;
   zurueckBinden();
@@ -621,7 +740,7 @@ function zeichnePaare(){
 }
 function paarWahl(rid, btn){
   if(Z.sel === null){
-    var r = document.getElementById('rueck'); r.className = 'rueck'; r.style.background = 'var(--soft)'; r.innerHTML = '<div class="tx">Wähle zuerst links einen deutschen Begriff.</div>';
+    var r = document.getElementById('rueck'); r.className = 'rueck'; r.innerHTML = '<div class="tx">Wähle zuerst links einen deutschen Begriff.</div>';
     return;
   }
   var lid = Z.sel, w = W[lid];
@@ -633,7 +752,7 @@ function paarWahl(rid, btn){
       var weiterSeite = (Z.seite + 1) * Z.proSeite < Z.q.length;
       zeichnePaare();
       var r2 = document.getElementById('rueck'); r2.className = 'rueck ok';
-      r2.innerHTML = '<div class="tx"><b>✅ Alle Paare gefunden!</b></div><button class="btn" id="weiter">'+(weiterSeite ? 'Weiter' : 'Ergebnis')+' ↵</button>';
+      r2.innerHTML = '<span class="stempel ok">Alle Paare</span><div class="tx"><b>Alle Paare gefunden.</b></div><button class="btn" id="weiter">'+(weiterSeite ? 'Weiter' : 'Befund')+'</button>';
       var wb = document.getElementById('weiter'); wb.focus();
       wb.onclick = function(){
         if(weiterSeite){ Z.seite++; paarSeite(); }
@@ -645,14 +764,13 @@ function paarWahl(rid, btn){
     btn.classList.add('bad');
     var l = app.querySelector('[data-l="'+lid+'"]'); if(l) l.classList.add('bad');
     var r3 = document.getElementById('rueck'); r3.className = 'rueck bad';
-    r3.innerHTML = '<div class="tx"><b>❌ Das passt nicht.</b> «'+esc(w.de)+'» ist nicht «'+esc(W[rid].la)+'». Probier es nochmal.</div>';
+    r3.innerHTML = '<span class="stempel bad">Falsch</span><div class="tx"><b>«'+esc(w.de)+'» ist nicht «'+esc(W[rid].la)+'».</b> Probier es nochmal.</div>';
     refreshStats();
     Z.sel = null;
     setTimeout(function(){
       if(!Z || Z.m !== 'paare') return;
       var rr = document.getElementById('rueck');
-      var hadBad = rr && rr.classList.contains('bad');
-      if(hadBad && !Z.fertig && !document.getElementById('weiter')){ zeichnePaare(); }
+      if(rr && rr.classList.contains('bad') && !Z.fertig && !document.getElementById('weiter')) zeichnePaare();
     }, 900);
   }
 }
@@ -663,10 +781,10 @@ function karte(){
   var w = Z.deck[0], dir = Z.kdir || (Z.kdir = (cfg.dir === 'ld' ? 'ld' : 'dl'));
   var vorn = dir === 'dl' ? w.de : w.la, hinten = dir === 'dl' ? w.la : w.de;
   Z.umgedreht = false;
-  var h = kopf(MODUS_TITEL.karten);
-  h += '<div class="lk-wrap"><div class="lk" id="lk" tabindex="0" role="button" aria-label="Karte umdrehen"><div class="vorne"><span class="lab">'+(dir === 'dl' ? 'Deutsch' : 'Latein')+' · '+esc(KAT[w.k].name)+'</span><span class="gross">'+esc(vorn)+'</span><span class="tipp">Tippen oder Leertaste zum Umdrehen</span></div>'+
-    '<div class="hinten"><span class="lab">'+(dir === 'dl' ? 'Latein' : 'Deutsch')+'</span><span class="gross">'+esc(hinten)+'</span>'+(w.h ? '<span class="merk" style="margin-top:8px">💡 '+esc(w.h)+'</span>' : '')+'</div></div></div>'+
-    '<div class="knoepfe" id="kbtn" style="visibility:hidden"><button class="btn zwei" id="nochmal">🔁 Nochmal (←)</button><button class="btn" id="gewusst">✅ Gewusst (→)</button></div>'+
+  var h = kopf();
+  h += '<div class="lk-wrap"><div class="lk" id="lk" tabindex="0" role="button" aria-label="Karte umdrehen"><div class="vorne"><span class="lab">'+(dir === 'dl' ? 'Deutsch' : 'Latein')+' · '+esc(KAT[w.k].name)+'</span><span class="gross'+(dir === 'ld' ? ' la' : '')+'">'+esc(vorn)+'</span><span class="tipp">Tippen oder Leertaste zum Umdrehen</span></div>'+
+    '<div class="hinten"><span class="lab">'+(dir === 'dl' ? 'Latein' : 'Deutsch')+'</span><span class="gross'+(dir === 'dl' ? ' la' : '')+'">'+esc(hinten)+'</span>'+(w.h ? '<span class="merk" style="margin-top:6px"><b>Merke</b>'+esc(w.h)+'</span>' : '')+'</div></div></div>'+
+    '<div class="knoepfe" id="kbtn" style="visibility:hidden"><button class="btn zwei" id="nochmal">'+svg('wdh')+' Nochmal</button><button class="btn" id="gewusst">'+svg('haken')+' Gewusst</button></div>'+
     '<div class="knoepfe"><button class="link" id="kdir">Seite wechseln ('+(dir === 'dl' ? 'Latein zuerst zeigen' : 'Deutsch zuerst zeigen')+')</button></div>';
   app.innerHTML = h;
   zurueckBinden();
@@ -690,29 +808,34 @@ function kartenAntwort(ok){
   speichern(); karte();
 }
 
-/* ---------- Ergebnis ---------- */
+/* ---------- Befund (Ergebnis) ---------- */
 function ergebnis(){
   var versuche = Z.m === 'karten' ? Z.ok + Z.nok : Z.q.length;
-  var quote = Z.m === 'karten' ? Z.q.length / Math.max(1, versuche) : Z.ok / Math.max(1, Z.ok + (Z.m === 'paare' ? Z.nok : Z.nok));
+  var quote = Z.m === 'karten' ? Z.q.length / Math.max(1, versuche) : Z.ok / Math.max(1, Z.ok + Z.nok);
   var stars = quote >= .9 ? 3 : quote >= .7 ? 2 : quote >= .4 ? 1 : 0;
+  var urteil = ['Noch üben', 'Ausbaufähig', 'Gut', 'Sehr gut'][stars];
   var zeile = Z.m === 'karten'
-    ? 'Du hast alle '+Z.q.length+' Karten geschafft (mit '+Z.nok+' Wiederholungen).'
+    ? 'Alle '+Z.q.length+' Karten geschafft'
     : Z.m === 'paare'
-      ? Z.ok+' Paare gefunden, '+Z.nok+' Fehlversuche.'
-      : Z.ok+' von '+Z.q.length+' richtig.';
-  var msg = stars === 3 ? 'Super, das sitzt!' : stars === 2 ? 'Gut gemacht, fast alles sitzt.' : stars === 1 ? 'Ein Anfang ist gemacht. Wiederhol die Fehler gleich nochmal.' : 'Nicht schlimm, mit etwas Üben klappt es.';
+      ? Z.ok+' Paare gefunden'
+      : Z.ok+' von '+Z.q.length+' richtig';
+  var sub = Z.m === 'karten' ? Z.nok+' Wiederholungen' : Z.m === 'paare' ? Z.nok+' Fehlversuche' : '';
+  var msg = stars === 3 ? 'Das sitzt.' : stars === 2 ? 'Fast alles sitzt.' : stars === 1 ? 'Ein Anfang ist gemacht. Wiederhol die Fehler gleich nochmal.' : 'Nicht schlimm, mit etwas Üben klappt es.';
   var uniq = []; Z.fehl.forEach(function(w){ if(uniq.indexOf(w) < 0) uniq.push(w); });
-  var h = '<div class="kopf"><button class="btn zwei klein" id="zurueck">← Start</button><h1 style="font-size:1.1rem">'+MODUS_TITEL[Z.m]+' · Ergebnis</h1></div>'+
-    '<div class="karte erg"><div class="sterne" aria-label="'+stars+' von 3 Sternen">'+'⭐'.repeat(stars)+'<span style="opacity:.25">'+'⭐'.repeat(3 - stars)+'</span></div>'+
-    '<div class="gross">'+esc(zeile)+'</div><div>⭐ <b>'+Z.pts+' Punkte</b></div><p>'+msg+'</p>';
+  var h = '<div class="kopf"><button class="btn-zurueck" id="zurueck">'+svg('zurueck')+' Start</button><h1 style="font-size:1.15rem">'+MODUS_TITEL[Z.m]+'</h1></div>'+
+    '<div class="blatt erg"><div class="titel">Befund · Laborjournal</div>'+
+    '<div class="stempel '+(stars >= 2 ? 'ok' : 'bad')+'">'+urteil+'</div>'+
+    '<div class="sterne" aria-label="'+stars+' von 3 Sternen">'+[1,2,3].map(function(i){ return svg('stern', i <= stars ? 'an' : 'aus'); }).join('')+'</div>'+
+    '<div class="gross">'+esc(zeile)+'</div>'+(sub ? '<div class="klein">'+sub+'</div>' : '')+
+    '<div style="margin-top:4px"><b>'+Z.pts+' Punkte</b></div><p>'+msg+'</p>';
   if(uniq.length){
-    h += '<div class="liste"><b>Das übst du nochmal:</b>'+uniq.map(function(w){ return '<div class="z"><span>'+esc(w.de)+'</span><span>'+esc(w.la)+'</span></div>'; }).join('')+'</div>';
+    h += '<div class="liste"><h3>Nachzuprüfen</h3>'+uniq.map(function(w){ return '<div class="z"><span>'+esc(w.de)+'</span><span>'+esc(w.la)+'</span></div>'; }).join('')+'</div>';
   }
   h += '<div class="knoepfe">'+
-    (uniq.length ? '<button class="btn" id="fehler">🔁 Fehler üben</button>' : '')+
-    '<button class="btn'+(uniq.length ? ' zwei' : '')+'" id="nochmal">▶ Neue Runde</button><button class="btn zwei" id="start">Startseite</button></div></div>';
+    (uniq.length ? '<button class="btn" id="fehler">'+svg('wdh')+' Fehler üben</button>' : '')+
+    '<button class="btn'+(uniq.length ? ' zwei' : '')+'" id="nochmal">Neue Runde</button><button class="btn zwei" id="start">Startseite</button></div></div>';
   var gem = W.filter(gemeistert).length;
-  h += '<div class="hinweis" style="text-align:center">Insgesamt gelernt: <b>'+gem+' von '+W.length+'</b> Begriffen.</div>';
+  h += '<div class="fuss">Insgesamt gelernt: <b>'+gem+' von '+W.length+'</b> Begriffen</div>';
   app.innerHTML = h;
   zurueckBinden();
   var modus = Z.m, fehler = uniq;
@@ -720,13 +843,11 @@ function ergebnis(){
   document.getElementById('nochmal').onclick = function(){ starten(modus); };
   var fb = document.getElementById('fehler');
   if(fb) fb.onclick = function(){
-    var m = modus === 'paare' ? 'paare' : (modus === 'karten' ? 'karten' : modus === 'wdh' ? 'zuordnen' : modus);
+    var m = modus === 'wdh' ? 'zuordnen' : modus;
     var liste = mischen(fehler);
-    Z = {m:m, q:liste, i:0, pts:0, ok:0, nok:0, serie:0, fehl:[], fertig:false, antwort:null};
-    if(m === 'paare'){ if(liste.length < 3){ Z.m = 'mc'; frage(); } else { Z.seite = 0; Z.proSeite = 5; paarSeite(); } }
-    else if(m === 'karten'){ Z.deck = liste.slice(); Z.total = liste.length; Z.gewusst = 0; karte(); }
-    else if(liste.length < 1){ startseite(); }
-    else frage();
+    if(m === 'paare' && liste.length < 3) m = 'mc';
+    if(m === 'mc' || m === 'zuordnen' || m === 'tippen'){ if(W.length < 4) return startseite(); }
+    neueRunde(m, liste);
   };
 }
 
