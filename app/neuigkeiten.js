@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-17-latein-bio', datum:'2026-12-17', fuer:'alle', text:'🏛️ Neu in Biologie: «Biologie auf Latein». Übe Fachbegriffe wie Cor, Pulmo und Femur mit Zuordnen, Multiple Choice, Paaren und Lernkarten. Was du falsch hast, kommt von selbst wieder dran.'},
   {id:'2026-12-16-rsw-abgabe-haken', datum:'2026-12-16', fuer:'lehrer', text:'☑️ Abgaben zur Rechtschreib-Prüfung haken sich selbst ab, sobald jemand die Prüfung dieses Teils abgegeben hat (beim Öffnen deines Kalenders).'},
   {id:'2026-12-16-spiele-pruefung', datum:'2026-12-16', fuer:'alle', text:'♟️🂡🧩 Prüfung abgegeben? Dann sind Schach, Jassen und die Rätsel für dich offen, solange die Prüfung noch läuft.'},
   {id:'2026-12-16-vollbild-anmeldung', datum:'2026-12-16', fuer:'alle', text:'⛶ Beim Anmelden startet jetzt das Vollbild von selbst. Bei Stadt Land Fluss ist es egal, wenn du die Library in zwei Fenstern offen hast.'},

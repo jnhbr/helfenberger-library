@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biologie auf Latein</title>
+<link rel="stylesheet" href="../assets/vendor/fonts/schriften.css">
+<!--
+  🏛️ Biologie auf Latein (Biologie, alle) — Helfenberger's Library
+  Deutsch-Latein-Trainer für biologische Fachbegriffe: Zuordnen, Multiple Choice, Eintippen, Paare verbinden,
+  Lernkarten, Wiederholen. Kategorien, drei Stufen, Punkte, Serie, Fortschritt.
+  Kein Firestore: Lernstand liegt nur auf dem Gerät (localStorage, Schlüssel «lbio_v1» — nie «hl_»-Präfix, nie clear()).
+  Wortliste: unten im Array WORTER, Format [Kategorie, Deutsch, Latein, Stufe 1–3, Merkhilfe (optional), Alternativen (optional)].
+-->
+<style>
+  :root{ --bg:#F2F7F6; --surface:#FFFFFF; --border:#D3E2DF; --text:#16302D; --muted:#5C7572; --akzent:#17A398; --akzent-d:#0E7C73; --soft:#D9F1EE;
+    --ok:#1E8E4E; --ok-soft:#DDF3E5; --bad:#C23B3B; --bad-soft:#FBE3E3; --gold:#E0A100; color-scheme: light; }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#101A19; --surface:#18262A; --border:#2A3F3F; --text:#E6F2F0; --muted:#97B0AC; --akzent:#2FC2B5; --akzent-d:#2FC2B5; --soft:#173836;
+    --ok:#4CC27F; --ok-soft:#173A29; --bad:#F07A7A; --bad-soft:#40201F; --gold:#F2C14E; color-scheme: dark; } }
+  *{box-sizing:border-box;}
+  html,body{margin:0;min-height:100%;}
+  body{background:var(--bg);color:var(--text);font-family:'Atkinson Hyperlegible',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:16px;line-height:1.45;}
+  button,input{font:inherit;color:inherit;}
+  button{cursor:pointer;}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 16px 60px;}
+  .kopf{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+  .kopf h1{font-size:1.45rem;margin:0;flex:1;min-width:200px;}
+  .kopf h1 small{display:block;font-size:.85rem;font-weight:400;color:var(--muted);}
+  .chip{background:var(--soft);color:var(--akzent-d);border-radius:999px;padding:5px 12px;font-size:.88rem;font-weight:700;white-space:nowrap;}
+  .karte{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .karte h2{font-size:1rem;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .klein{font-size:.84rem;color:var(--muted);font-weight:400;}
+  .kats{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:8px;}
+  .kat{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--border);background:var(--bg);border-radius:12px;padding:8px 10px;}
+  .kat.an{border-color:var(--akzent);background:var(--soft);}
+  .kat .ic{font-size:1.4rem;}
+  .kat .tx{flex:1;min-width:0;}
+  .kat .nm{font-weight:700;font-size:.95rem;}
+  .balken{height:6px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px;}
+  .balken>i{display:block;height:100%;background:var(--akzent);border-radius:99px;transition:width .3s;}
+  .kat .zahl{font-size:.78rem;color:var(--muted);}
+  .reihe{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg);}
+  .seg button{border:0;background:transparent;padding:7px 13px;font-size:.92rem;border-right:1px solid var(--border);}
+  .seg button:last-child{border-right:0;}
+  .seg button.an{background:var(--akzent);color:#fff;font-weight:700;}
+  .opt{display:flex;gap:18px;flex-wrap:wrap;}
+  .opt>div{display:flex;flex-direction:column;gap:5px;}
+  .opt label{font-size:.82rem;color:var(--muted);}
+  .modi{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;}
+  .modus{text-align:left;border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:3px;transition:transform .1s,border-color .1s;}
+  .modus:hover{transform:translateY(-2px);border-color:var(--akzent);}
+  .modus .ic{font-size:1.7rem;}
+  .modus b{font-size:1.02rem;}
+  .modus span{font-size:.86rem;color:var(--muted);}
+  .modus[disabled]{opacity:.45;cursor:not-allowed;transform:none;}
+  .btn{border:0;background:var(--akzent);color:#fff;font-weight:700;border-radius:12px;padding:10px 18px;}
+  .btn:hover{background:var(--akzent-d);}
+  .btn.zwei{background:var(--surface);color:var(--text);border:1px solid var(--border);}
+  .btn.zwei:hover{border-color:var(--akzent);}
+  .btn.klein{padding:6px 12px;font-size:.88rem;}
+  .link{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:.85rem;padding:2px;}
+  /* Runde */
+  .fortschritt{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap;}
+  .fortschritt .bar{flex:1;min-width:140px;height:10px;border-radius:99px;background:var(--border);overflow:hidden;}
+  .fortschritt .bar>i{display:block;height:100%;background:var(--akzent);transition:width .3s;}
+  .st{font-weight:700;font-size:.92rem;white-space:nowrap;}
+  .st.ok{color:var(--ok);} .st.bad{color:var(--bad);} .st.pt{color:var(--akzent-d);}
+  .frage{text-align:center;padding:26px 14px 22px;}
+  .frage .lab{font-size:.82rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  .frage .gross{font-size:2.3rem;font-weight:800;margin:6px 0 2px;overflow-wrap:anywhere;}
+  .frage .kat-tag{font-size:.82rem;color:var(--muted);}
+  .antworten{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;}
+  .antworten.drei{grid-template-columns:1fr;}
+  .ant{border:2px solid var(--border);background:var(--surface);border-radius:14px;padding:14px 12px;font-size:1.1rem;font-weight:700;text-align:left;display:flex;gap:10px;align-items:center;min-height:58px;}
+  .ant:hover:not([disabled]){border-color:var(--akzent);background:var(--soft);}
+  .ant .nr{flex:none;width:26px;height:26px;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-size:.8rem;color:var(--muted);}
+  .ant.ok{border-color:var(--ok);background:var(--ok-soft);}
+  .ant.bad{border-color:var(--bad);background:var(--bad-soft);}
+  .ant[disabled]{cursor:default;}
+  .rueck{margin-top:14px;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+  .rueck.ok{background:var(--ok-soft);border:1px solid var(--ok);}
+  .rueck.bad{background:var(--bad-soft);border:1px solid var(--bad);}
+  .rueck .tx{flex:1;min-width:200px;}
+  .rueck .tx b{font-size:1.05rem;}
+  .merk{font-size:.88rem;color:var(--muted);margin-top:2px;}
+  .tippen{display:flex;gap:8px;margin-top:6px;}
+  .tippen input{flex:1;border:2px solid var(--border);background:var(--surface);border-radius:12px;padding:12px 14px;font-size:1.15rem;min-width:0;}
+  .tippen input:focus{outline:none;border-color:var(--akzent);}
+  /* Paare */
+  .paare{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;}
+  .paare .spalte{display:flex;flex-direction:column;gap:8px;}
+  .pk{border:2px solid var(--border);background:var(--surface);border-radius:12px;padding:12px;font-weight:700;text-align:center;min-height:50px;}
+  .pk:hover:not([disabled]){border-color:var(--akzent);}
+  .pk.sel{border-color:var(--akzent);background:var(--soft);}
+  .pk.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);opacity:.75;}
+  .pk.bad{border-color:var(--bad);background:var(--bad-soft);animation:wackel .35s;}
+  @keyframes wackel{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  /* Lernkarten */
+  .lk-wrap{perspective:1000px;margin:6px 0 14px;}
+  .lk{position:relative;height:230px;transition:transform .45s;transform-style:preserve-3d;cursor:pointer;}
+  .lk.um{transform:rotateY(180deg);}
+  .lk>div{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;border:2px solid var(--border);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center;}
+  .lk .hinten{transform:rotateY(180deg);background:var(--soft);border-color:var(--akzent);}
+  .lk .gross{font-size:2.2rem;font-weight:800;overflow-wrap:anywhere;}
+  .lk .lab{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  .lk .tipp{position:absolute;bottom:10px;font-size:.8rem;color:var(--muted);}
+  /* Ergebnis */
+  .erg{text-align:center;padding:24px 14px;}
+  .erg .sterne{font-size:2.2rem;letter-spacing:6px;}
+  .erg .gross{font-size:2.4rem;font-weight:800;margin:4px 0;}
+  .liste{text-align:left;margin:16px 0 4px;}
+  .liste .z{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);}
+  .liste .z:last-child{border:0;}
+  .liste .z span:last-child{font-weight:700;color:var(--bad);text-align:right;}
+  .knoepfe{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+  .hinweis{background:var(--soft);border-radius:10px;padding:8px 12px;font-size:.88rem;margin-top:10px;}
+  @media (max-width:560px){ .antworten{grid-template-columns:1fr;} .frage .gross{font-size:1.9rem;} .paare{gap:8px;} }
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important;animation:none !important;} }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+(function(){
+'use strict';
+
+/* ---------- Kategorien ---------- */
+var KATS = [
+  {id:'koerper',  ic:'🧍', name:'Menschlicher Körper'},
+  {id:'organe',   ic:'🫀', name:'Organe'},
+  {id:'kreislauf',ic:'🩸', name:'Blut & Kreislauf'},
+  {id:'knochen',  ic:'🦴', name:'Knochen & Gelenke'},
+  {id:'muskeln',  ic:'💪', name:'Muskeln & Nerven'},
+  {id:'zellen',   ic:'🔬', name:'Zellen & Mikroben'},
+  {id:'pflanzen', ic:'🌿', name:'Pflanzen & Pilze'},
+  {id:'baeume',   ic:'🌳', name:'Bäume & Blumen'},
+  {id:'tiere',    ic:'🐾', name:'Tiere'}
+];
+
+/* ---------- Wortliste: [Kategorie, Deutsch, Latein, Stufe, Merkhilfe, Alternativen] ---------- */
+var WORTER = [
+ /* Menschlicher Körper */
+ ['koerper','Kopf','Caput',1,'Kapitän, Kapital, Kapitel: alles «an der Spitze».'],
+ ['koerper','Hals','Collum',2,'Kollier = Halsschmuck.'],
+ ['koerper','Rumpf','Truncus',2,'Auch der Baumstamm heisst Truncus.'],
+ ['koerper','Bauch','Abdomen',1,'abdominal = den Bauch betreffend.'],
+ ['koerper','Brust','Pectus',2,'Pektoral-Muskel = Brustmuskel.'],
+ ['koerper','Rücken','Dorsum',2,'Dorsale Flosse = Rückenflosse.'],
+ ['koerper','Gesicht','Facies',2,'Fazial = das Gesicht betreffend.'],
+ ['koerper','Stirn','Frons',3,'frontal = von vorne.'],
+ ['koerper','Wange','Gena',3],
+ ['koerper','Lippe','Labium',3,'Labial = die Lippe betreffend.'],
+ ['koerper','Auge','Oculus',1,'Okular, Oculist (alt für Augenarzt).'],
+ ['koerper','Ohr','Auris',1,'Auditiv = das Hören betreffend.'],
+ ['koerper','Nase','Nasus',1,'nasal = die Nase betreffend.'],
+ ['koerper','Zahn','Dens',1,'Dental, Dentist.'],
+ ['koerper','Zunge','Lingua',1,'Linguistik, bilingual: alles rund um Sprache.'],
+ ['koerper','Haar','Capillus',2,'Kapillare = haardünnes Gefäss.'],
+ ['koerper','Haut','Cutis',1,'Kutan = die Haut betreffend; subkutan = unter der Haut.'],
+ ['koerper','Nagel','Unguis',3],
+ ['koerper','Arm','Brachium',2,'Brachialgewalt = rohe Kraft der Arme.'],
+ ['koerper','Ellbogen','Cubitus',3],
+ ['koerper','Hand','Manus',1,'Manuell, Maniküre.'],
+ ['koerper','Finger','Digitus',2,'Digital = mit den Fingern gezählt.'],
+ ['koerper','Knie','Genu',2],
+ ['koerper','Fuss','Pes',1,'Pedal, Pediküre.'],
+ ['koerper','Unterschenkel','Crus',3],
+
+ /* Organe */
+ ['organe','Herz','Cor',1,'Cordial = herzlich, Koronar = die Herzkranzgefässe betreffend.'],
+ ['organe','Lunge','Pulmo',1,'pulmonal = die Lunge betreffend.'],
+ ['organe','Leber','Hepar',2,'Hepatitis = Leberentzündung.'],
+ ['organe','Niere','Ren',2,'renal = die Niere betreffend.'],
+ ['organe','Magen','Ventriculus',2,'Auch «Gaster» (gastro-…) kommt vor.',['Gaster']],
+ ['organe','Gehirn','Cerebrum',2,'zerebral = das Gehirn betreffend.'],
+ ['organe','Milz','Lien',3],
+ ['organe','Darm','Intestinum',2,'intestinal = den Darm betreffend.'],
+ ['organe','Dünndarm','Intestinum tenue',3,'tenue = dünn.'],
+ ['organe','Dickdarm','Intestinum crassum',3,'crassum = dick.'],
+ ['organe','Blinddarm','Caecum',3,'caecus = blind.'],
+ ['organe','Bauchspeicheldrüse','Pancreas',2],
+ ['organe','Gallenblase','Vesica fellea',3,'fel = Galle.'],
+ ['organe','Harnblase','Vesica urinaria',3,'Urin, urinieren.'],
+ ['organe','Speiseröhre','Oesophagus',2,'Auch «Esophagus» geschrieben.',['Esophagus']],
+ ['organe','Luftröhre','Trachea',2],
+ ['organe','Kehlkopf','Larynx',3],
+ ['organe','Schilddrüse','Glandula thyroidea',3,'glandula = kleine Drüse.'],
+ ['organe','Zwerchfell','Diaphragma',3],
+ ['organe','Rückenmark','Medulla spinalis',3,'medulla = Mark.'],
+
+ /* Blut & Kreislauf */
+ ['kreislauf','Blut','Sanguis',1,'Sanguiniker = Mensch mit «heissem Blut».'],
+ ['kreislauf','Blutgefäss','Vas sanguineum',3,'Vase hat denselben Ursprung: vas = Gefäss.'],
+ ['kreislauf','Schlagader','Arteria',1,'Arteriosklerose = Arterienverkalkung.'],
+ ['kreislauf','Vene','Vena',1],
+ ['kreislauf','Haargefäss','Vas capillare',3,'capillus = Haar.'],
+ ['kreislauf','Hauptschlagader','Aorta',2],
+ ['kreislauf','Herzvorhof','Atrium',3,'atrium = Vorhalle.'],
+ ['kreislauf','Herzkammer','Ventriculus cordis',3,'cordis = des Herzens.'],
+ ['kreislauf','Rote Blutkörperchen','Erythrocyti',3,'Auch «Erythrozyten» geschrieben.',['Erythrozyten']],
+ ['kreislauf','Weisse Blutkörperchen','Leucocyti',3,'Auch «Leukozyten» geschrieben.',['Leukozyten','Leukocyti']],
+ ['kreislauf','Blutplättchen','Thrombocyti',3,'Auch «Thrombozyten» geschrieben.',['Thrombozyten']],
+ ['kreislauf','Lymphe','Lympha',2],
+
+ /* Knochen & Gelenke */
+ ['knochen','Knochen','Os',1,'Osteoporose = Knochenschwund.'],
+ ['knochen','Skelett','Skeleton',2,'Auch «Sceleton» kommt vor.',['Sceleton']],
+ ['knochen','Schädel','Cranium',1,'Kranial = zum Schädel hin.'],
+ ['knochen','Unterkiefer','Mandibula',3,'mandere = kauen.'],
+ ['knochen','Wirbelsäule','Columna vertebralis',2,'columna = Säule.'],
+ ['knochen','Wirbel','Vertebra',2],
+ ['knochen','Rippe','Costa',2,'Kostal = die Rippen betreffend.'],
+ ['knochen','Brustbein','Sternum',2],
+ ['knochen','Schlüsselbein','Clavicula',2,'clavis = Schlüssel.'],
+ ['knochen','Schulterblatt','Scapula',2],
+ ['knochen','Oberarmknochen','Humerus',2],
+ ['knochen','Elle','Ulna',3],
+ ['knochen','Speiche','Radius',3],
+ ['knochen','Becken','Pelvis',2],
+ ['knochen','Kreuzbein','Os sacrum',3,'sacrum = heilig.'],
+ ['knochen','Steissbein','Os coccygis',3],
+ ['knochen','Oberschenkelknochen','Femur',2,'Femoral = den Oberschenkel betreffend.'],
+ ['knochen','Kniescheibe','Patella',2,'patella = kleine Schüssel.'],
+ ['knochen','Schienbein','Tibia',3],
+ ['knochen','Wadenbein','Fibula',3,'fibula = Spange, Nadel.'],
+ ['knochen','Fersenbein','Calcaneus',3],
+ ['knochen','Gelenk','Articulatio',2,'Artikulieren = deutlich gliedern.'],
+ ['knochen','Knorpel','Cartilago',2],
+
+ /* Muskeln & Nerven */
+ ['muskeln','Muskel','Musculus',1,'musculus heisst wörtlich «Mäuschen»: der Muskel unter der Haut sieht aus wie eine Maus.'],
+ ['muskeln','Sehne','Tendo',2],
+ ['muskeln','Nerv','Nervus',1],
+ ['muskeln','Herzmuskel','Myocardium',3],
+ ['muskeln','Muskelfaser','Fibra muscularis',3],
+ ['muskeln','Zweiköpfiger Oberarmmuskel (Bizeps)','Musculus biceps brachii',3,'bi = zwei, caput = Kopf.'],
+ ['muskeln','Dreiköpfiger Oberarmmuskel (Trizeps)','Musculus triceps brachii',3],
+ ['muskeln','Deltamuskel (Schulter)','Musculus deltoideus',3],
+ ['muskeln','Trapezmuskel (Nacken)','Musculus trapezius',3],
+ ['muskeln','Gerader Bauchmuskel','Musculus rectus abdominis',3,'rectus = gerade.'],
+ ['muskeln','Grosser Gesässmuskel','Musculus gluteus maximus',3],
+ ['muskeln','Vierköpfiger Oberschenkelmuskel','Musculus quadriceps femoris',3],
+ ['muskeln','Wadenmuskel','Musculus gastrocnemius',3],
+ ['muskeln','Kaumuskel','Musculus masseter',3],
+
+ /* Zellen & Mikroben */
+ ['zellen','Zelle','Cellula',1,'cella = kleine Kammer, Zelle.'],
+ ['zellen','Zellkern','Nucleus',1,'nux = Nuss: der Kern der Nuss.'],
+ ['zellen','Zellplasma','Cytoplasma',2,'Auch «Zytoplasma» geschrieben.',['Zytoplasma']],
+ ['zellen','Zellmembran','Membrana cellularis',2],
+ ['zellen','Zellwand','Paries cellularis',3,'paries = Wand.'],
+ ['zellen','Vakuole','Vacuola',3,'vacuus = leer.'],
+ ['zellen','Chloroplast','Chloroplastus',2],
+ ['zellen','Mitochondrium','Mitochondrium',3],
+ ['zellen','Chromosom','Chromosoma',3],
+ ['zellen','Gewebe','Textus',2,'Textil und Text: von texere = weben.',['Tela']],
+ ['zellen','Zellteilung','Divisio cellularis',3],
+ ['zellen','Eizelle','Ovum',2,'oval, Ovulation.'],
+ ['zellen','Samenzelle','Spermium',2],
+ ['zellen','Bakterie','Bacterium',2],
+ ['zellen','Lebewesen','Organismus',2],
+
+ /* Pflanzen & Pilze */
+ ['pflanzen','Pflanze','Planta',1,'Plantage, Pflanze.'],
+ ['pflanzen','Wurzel','Radix',1,'Radieschen, radikal (von der Wurzel her).'],
+ ['pflanzen','Stängel','Caulis',2,'Kohl heisst auf Englisch «cauliflower».'],
+ ['pflanzen','Blatt','Folium',1,'Folie, Portfolio.'],
+ ['pflanzen','Blüte','Flos',1,'Flora, Floristin.'],
+ ['pflanzen','Kelchblatt','Sepalum',3],
+ ['pflanzen','Kronblatt','Petalum',3],
+ ['pflanzen','Staubblatt','Stamen',3],
+ ['pflanzen','Fruchtblatt','Carpellum',3],
+ ['pflanzen','Blütenstaub','Pollen',2],
+ ['pflanzen','Samen','Semen',1,'Seminar = Ort, wo Samen für Wissen gesät werden.'],
+ ['pflanzen','Frucht','Fructus',2,'Frucht, Fruktose.'],
+ ['pflanzen','Knospe','Gemma',3,'gemma = Knospe und Edelstein.'],
+ ['pflanzen','Zweig','Ramus',3],
+ ['pflanzen','Rinde','Cortex',2],
+ ['pflanzen','Holz','Lignum',2],
+ ['pflanzen','Zwiebel','Bulbus',3],
+ ['pflanzen','Knolle','Tuber',3],
+ ['pflanzen','Spaltöffnung','Stoma',3,'Stoma kommt aus dem Griechischen: «Mund».'],
+ ['pflanzen','Gras','Gramen',2],
+ ['pflanzen','Moos','Muscus',3],
+ ['pflanzen','Farn','Filix',3],
+ ['pflanzen','Pilz','Fungus',2,'Fungizid = Pilzmittel.'],
+ ['pflanzen','Alge','Alga',2],
+
+ /* Bäume & Blumen */
+ ['baeume','Baum','Arbor',1,'Arboretum = Baumsammlung.'],
+ ['baeume','Eiche','Quercus',2],
+ ['baeume','Buche','Fagus',2],
+ ['baeume','Tanne','Abies',3],
+ ['baeume','Fichte','Picea',3],
+ ['baeume','Kiefer','Pinus',3],
+ ['baeume','Birke','Betula',3],
+ ['baeume','Linde','Tilia',3],
+ ['baeume','Ahorn','Acer',3],
+ ['baeume','Weide','Salix',3],
+ ['baeume','Rose','Rosa',1],
+ ['baeume','Lilie','Lilium',2],
+ ['baeume','Sonnenblume','Helianthus',3],
+ ['baeume','Löwenzahn','Taraxacum',3],
+
+ /* Tiere */
+ ['tiere','Tier','Animal',1,'Animation = Belebung, animal = beseelt.'],
+ ['tiere','Hund','Canis',1,'Kanine = Eckzahn, der «Hundszahn».'],
+ ['tiere','Katze','Felis',1,'feline = katzenartig.'],
+ ['tiere','Pferd','Equus',1,'Equitation, Reiten.'],
+ ['tiere','Esel','Asinus',3],
+ ['tiere','Rind','Bos',2],
+ ['tiere','Schwein','Sus',2],
+ ['tiere','Schaf','Ovis',2],
+ ['tiere','Ziege','Capra',2],
+ ['tiere','Wolf','Lupus',2],
+ ['tiere','Fuchs','Vulpes',2],
+ ['tiere','Bär','Ursus',2],
+ ['tiere','Hirsch','Cervus',3],
+ ['tiere','Hase','Lepus',2],
+ ['tiere','Maus','Mus',2],
+ ['tiere','Eichhörnchen','Sciurus',3],
+ ['tiere','Igel','Erinaceus',3],
+ ['tiere','Löwe','Leo',1],
+ ['tiere','Tiger','Tigris',2],
+ ['tiere','Elefant','Elephas',2],
+ ['tiere','Kamel','Camelus',3],
+ ['tiere','Wal','Cetus',3],
+ ['tiere','Delfin','Delphinus',3],
+ ['tiere','Säugetier','Mammalia',2,'Mamma = Brust: Säugetiere säugen ihre Jungen.'],
+ ['tiere','Vogel','Avis',1,'Aviatik = Flugwesen.'],
+ ['tiere','Adler','Aquila',2],
+ ['tiere','Taube','Columba',3],
+ ['tiere','Ente','Anas',2],
+ ['tiere','Huhn','Gallus',3],
+ ['tiere','Fisch','Piscis',1,'Pisces = Fische im Tierkreis.'],
+ ['tiere','Frosch','Rana',2],
+ ['tiere','Schlange','Serpens',2,'Serpentine = Schlangenlinie.'],
+ ['tiere','Insekt','Insectum',2,'Eingeschnitten (in-secare): der Körper wirkt eingekerbt.'],
+ ['tiere','Biene','Apis',2],
+ ['tiere','Ameise','Formica',3],
+ ['tiere','Schmetterling','Papilio',3],
+ ['tiere','Spinne','Aranea',3],
+ ['tiere','Krebs','Cancer',3,'Krebs heisst im Tierkreis Cancer.'],
+ ['tiere','Schnecke','Cochlea',3,'Auch die Hörschnecke im Ohr heisst Cochlea.'],
+ ['tiere','Wurm','Vermis',3,'Vermizid = Wurmmittel.']
+];
+
+var W = WORTER.map(function(a, i){
+  var alt = (a[5] || []).slice();
+  if(/^Musculus /.test(a[2])) alt.push(a[2].replace(/^Musculus /, ''));
+  return {id:i, k:a[0], de:a[1], la:a[2], lv:a[3], h:a[4] || '', alt:alt};
+});
+var KAT = {}; KATS.forEach(function(k){ KAT[k.id] = k; });
+var LV_NAME = {'1':'leicht','2':'mittel','3':'schwierig','0':'gemischt'};
+
+/* ---------- Hilfen ---------- */
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function mischen(a){ a = a.slice(); for(var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function norm(s){ return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+
+/* ---------- Speicher (nur auf dem Gerät) ---------- */
+var KEY = 'lbio_v1';
+var S = {};
+try{ S = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }catch(e){ S = {}; }
+var cfg = S._cfg || {};
+delete S._cfg;
+function speichern(){ try{ var o = {}; for(var k in S) o[k] = S[k]; o._cfg = cfg; localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+function st(id){ return S[id] || (S[id] = {r:0, f:0, l:0, z:0}); }
+function richtig(id){ var s = st(id); s.r++; s.z = Math.min(s.z + 1, 9); s.l = Date.now(); }
+function falsch(id){ var s = st(id); s.f++; s.z = 0; s.l = Date.now(); }
+function gemeistert(w){ var s = S[w.id]; return !!(s && s.r >= 2 && s.z >= 2 && s.r > s.f); }
+function schwach(w){ var s = S[w.id]; return !!(s && s.f > 0 && s.z < 2); }
+function gewicht(w){ var s = S[w.id]; if(!s) return 1.5; if(s.z >= 3) return .4; return 1 + (s.f > 0 && s.z < 2 ? 3 : 0) + Math.max(0, s.f - s.r) * .5; }
+
+/* ---------- Einstellungen ---------- */
+cfg.kats = Array.isArray(cfg.kats) && cfg.kats.length ? cfg.kats.filter(function(k){ return KAT[k]; }) : KATS.map(function(k){ return k.id; });
+if(!cfg.kats.length) cfg.kats = KATS.map(function(k){ return k.id; });
+cfg.lv = ['0','1','2','3'].indexOf(cfg.lv) >= 0 ? cfg.lv : '0';
+cfg.n = [5, 10, 20].indexOf(cfg.n) >= 0 ? cfg.n : 10;
+cfg.dir = ['dl', 'ld', 'mix'].indexOf(cfg.dir) >= 0 ? cfg.dir : 'dl';
+
+function pool(){
+  return W.filter(function(w){ return cfg.kats.indexOf(w.k) >= 0 && (cfg.lv === '0' || String(w.lv) === cfg.lv); });
+}
+function poolSchwach(){ return W.filter(function(w){ return cfg.kats.indexOf(w.k) >= 0 && schwach(w); }); }
+
+function ziehen(liste, n){   // gewichtet ohne Zurücklegen
+  var rest = liste.slice(), out = [];
+  while(out.length < n && rest.length){
+    var sum = 0; rest.forEach(function(w){ sum += gewicht(w); });
+    var r = Math.random() * sum, idx = 0;
+    for(var i = 0; i < rest.length; i++){ r -= gewicht(rest[i]); if(r <= 0){ idx = i; break; } idx = i; }
+    out.push(rest.splice(idx, 1)[0]);
+  }
+  return out;
+}
+function falschwahl(w, n, feld){   // Ablenker: gleiche Kategorie bevorzugt, Gleiche nie
+  var ben = {}; ben[norm(w[feld])] = 1;
+  var gl = mischen(W.filter(function(x){ return x.k === w.k && x.id !== w.id; }));
+  var sonst = mischen(W.filter(function(x){ return x.k !== w.k; }));
+  var out = [];
+  gl.concat(sonst).forEach(function(x){
+    if(out.length >= n) return;
+    var key = norm(x[feld]);
+    if(ben[key]) return;
+    if(feld === 'la' && w.alt.some(function(a){ return norm(a) === key; })) return;
+    ben[key] = 1; out.push(x);
+  });
+  return out;
+}
+
+/* ---------- Zustand ---------- */
+var app = document.getElementById('app');
+var Z = null;   // laufende Runde
+var umlaut = false;
+
+/* ---------- Startseite ---------- */
+function katStat(id){
+  var l = W.filter(function(w){ return w.k === id; });
+  return {n:l.length, g:l.filter(gemeistert).length};
+}
+function startseite(){
+  Z = null;
+  var gesamt = W.length, ger = W.filter(gemeistert).length, schw = W.filter(schwach).length;
+  var p = pool(), ps = poolSchwach();
+  var h = '<div class="kopf"><h1>🏛️ Biologie auf Latein<small>Lerne die lateinischen Fachbegriffe, vom Cor bis zum Femur.</small></h1>'+
+    '<span class="chip" title="Begriffe, die du mindestens zweimal in Folge richtig hattest">✅ '+ger+' von '+gesamt+' gelernt</span></div>';
+
+  h += '<div class="karte"><h2>1 · Themen wählen <span class="klein"><button class="link" data-a="alle">alle</button> · <button class="link" data-a="keine">keine</button></span></h2><div class="kats">';
+  KATS.forEach(function(k){
+    var s = katStat(k.id), an = cfg.kats.indexOf(k.id) >= 0;
+    h += '<button class="kat'+(an ? ' an' : '')+'" data-k="'+k.id+'" aria-pressed="'+an+'"><span class="ic">'+k.ic+'</span><span class="tx"><span class="nm">'+esc(k.name)+'</span>'+
+      '<div class="balken"><i style="width:'+Math.round(s.g / s.n * 100)+'%"></i></div><span class="zahl">'+s.g+' / '+s.n+' gelernt</span></span></button>';
+  });
+  h += '</div></div>';
+
+  h += '<div class="karte"><h2>2 · Einstellungen</h2><div class="opt">'+
+    '<div><label>Schwierigkeit</label><div class="seg" data-seg="lv">'+
+      [['1','leicht'],['2','mittel'],['3','schwierig'],['0','gemischt']].map(function(x){ return '<button data-v="'+x[0]+'" class="'+(cfg.lv === x[0] ? 'an' : '')+'">'+x[1]+'</button>'; }).join('')+'</div></div>'+
+    '<div><label>Aufgaben pro Runde</label><div class="seg" data-seg="n">'+
+      [5,10,20].map(function(x){ return '<button data-v="'+x+'" class="'+(cfg.n === x ? 'an' : '')+'">'+x+'</button>'; }).join('')+'</div></div>'+
+    '<div><label>Richtung</label><div class="seg" data-seg="dir">'+
+      [['dl','Deutsch → Latein'],['ld','Latein → Deutsch'],['mix','gemischt']].map(function(x){ return '<button data-v="'+x[0]+'" class="'+(cfg.dir === x[0] ? 'an' : '')+'">'+x[1]+'</button>'; }).join('')+'</div></div>'+
+    '</div><div class="hinweis">'+p.length+' Begriffe in dieser Auswahl'+(p.length < 4 ? ' – wähle mehr Themen oder «gemischt», sonst reicht es nicht für eine Runde.' : '.')+'</div></div>';
+
+  var ok = p.length >= 4;
+  h += '<div class="karte"><h2>3 · Üben</h2><div class="modi">'+
+    modus('zuordnen','🎯','Zuordnen','Ein Begriff erscheint, wähle die passende Übersetzung aus drei Möglichkeiten.', ok)+
+    modus('mc','🔤','Multiple Choice','Vier Antworten, nur eine stimmt. Tasten 1 bis 4 gehen auch.', ok)+
+    modus('tippen','⌨️','Eintippen','Schreib die Übersetzung selbst. Gross-/Kleinschreibung ist egal.', p.length >= 1)+
+    modus('paare','🧩','Paare verbinden','Deutsche und lateinische Begriffe durcheinander: verbinde, was zusammengehört.', p.length >= 3)+
+    modus('karten','🗂️','Lernkarten','Karte umdrehen, dann «Gewusst» oder «Nochmal». Gut zum ersten Kennenlernen.', p.length >= 1)+
+    modus('wdh','🔁','Schwächen wiederholen', schw ? schw+' Begriffe, die du noch nicht sicher kannst, kommen nochmal dran.' : 'Noch nichts zu wiederholen. Falsche Antworten landen automatisch hier.', ps.length >= 1)+
+    '</div></div>';
+
+  h += '<div style="text-align:center"><button class="link" id="reset">Lernstand zurücksetzen</button></div>';
+  app.innerHTML = h;
+
+  app.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){
+    var k = b.getAttribute('data-k'), i = cfg.kats.indexOf(k);
+    if(i >= 0){ if(cfg.kats.length > 1) cfg.kats.splice(i, 1); } else cfg.kats.push(k);
+    speichern(); startseite();
+  }; });
+  app.querySelectorAll('[data-a]').forEach(function(b){ b.onclick = function(){
+    cfg.kats = b.getAttribute('data-a') === 'alle' ? KATS.map(function(k){ return k.id; }) : [cfg.kats[0]];
+    speichern(); startseite();
+  }; });
+  app.querySelectorAll('[data-seg]').forEach(function(sg){
+    var key = sg.getAttribute('data-seg');
+    sg.querySelectorAll('button').forEach(function(b){ b.onclick = function(){
+      var v = b.getAttribute('data-v'); cfg[key] = key === 'n' ? +v : v; speichern(); startseite();
+    }; });
+  });
+  app.querySelectorAll('[data-m]').forEach(function(b){ b.onclick = function(){ starten(b.getAttribute('data-m')); }; });
+  document.getElementById('reset').onclick = function(){
+    var b = document.getElementById('reset');
+    if(b.getAttribute('data-sicher')){
+      S = {}; speichern(); startseite();
+    }else{
+      b.setAttribute('data-sicher', '1'); b.textContent = 'Wirklich alles zurücksetzen? Nochmal tippen.';
+    }
+  };
+}
+function modus(id, ic, name, txt, ok){
+  return '<button class="modus" data-m="'+id+'"'+(ok ? '' : ' disabled')+'><span class="ic">'+ic+'</span><b>'+name+'</b><span>'+esc(txt)+'</span></button>';
+}
+
+/* ---------- Runde starten ---------- */
+function starten(m){
+  var quelle = m === 'wdh' ? poolSchwach() : pool();
+  if(!quelle.length) return;
+  var wort = ziehen(quelle, m === 'paare' ? Math.max(cfg.n, 5) : cfg.n);
+  Z = {m:m, q:wort, i:0, pts:0, ok:0, nok:0, serie:0, fehl:[], fertig:false, antwort:null};
+  if(m === 'paare'){ Z.seite = 0; Z.proSeite = 5; paarSeite(); }
+  else if(m === 'karten'){ Z.deck = wort.slice(); Z.total = wort.length; Z.gewusst = 0; Z.umgedreht = false; karte(); }
+  else frage();
+}
+function richtungFuer(){ return cfg.dir === 'mix' ? (Math.random() < .5 ? 'dl' : 'ld') : cfg.dir; }
+function kopf(titel){
+  var total = Z.m === 'karten' ? Z.total : Z.q.length;
+  var done = Z.m === 'karten' ? Z.gewusst : (Z.m === 'paare' ? Z.ok : Z.i);
+  var pct = Math.round(done / total * 100);
+  return '<div class="kopf"><button class="btn zwei klein" id="zurueck">← Start</button><h1 style="font-size:1.1rem">'+titel+'</h1></div>'+
+    '<div class="fortschritt"><span class="st">'+Math.min(done + (Z.m === 'karten' || Z.m === 'paare' || Z.fertig ? 0 : 1), total)+' / '+total+'</span>'+
+    '<div class="bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
+    '<span class="st ok">✓ '+Z.ok+'</span><span class="st bad">✗ '+Z.nok+'</span><span class="st pt">⭐ '+Z.pts+(Z.serie >= 3 ? ' 🔥'+Z.serie : '')+'</span></div>';
+}
+function zurueckBinden(){
+  var z = document.getElementById('zurueck');
+  if(z) z.onclick = function(){ Z = null; startseite(); };
+}
+var MODUS_TITEL = {zuordnen:'🎯 Zuordnen', mc:'🔤 Multiple Choice', tippen:'⌨️ Eintippen', paare:'🧩 Paare verbinden', karten:'🗂️ Lernkarten', wdh:'🔁 Schwächen wiederholen'};
+
+/* ---------- Frage (Zuordnen / MC / Eintippen / Wiederholen) ---------- */
+function frage(){
+  var w = Z.q[Z.i];
+  var tippen = Z.m === 'tippen';
+  var dir = tippen ? 'dl' : richtungFuer();
+  var vonFeld = dir === 'dl' ? 'de' : 'la', zuFeld = dir === 'dl' ? 'la' : 'de';
+  var anz = Z.m === 'zuordnen' ? 3 : 4;
+  var opts = tippen ? [] : mischen([w].concat(falschwahl(w, anz - 1, zuFeld)));
+  Z.cur = {w:w, dir:dir, zu:zuFeld, opts:opts, tippen:tippen};
+  Z.antwort = null;
+
+  var h = kopf(MODUS_TITEL[Z.m]);
+  h += '<div class="karte"><div class="frage"><div class="lab">'+(dir === 'dl' ? 'Deutsch → Latein' : 'Latein → Deutsch')+'</div>'+
+    '<div class="gross">'+esc(w[vonFeld])+'</div><div class="kat-tag">'+KAT[w.k].ic+' '+esc(KAT[w.k].name)+' · '+LV_NAME[w.lv]+'</div></div>';
+  if(tippen){
+    h += '<div class="tippen"><input id="eing" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Lateinisch eintippen …" aria-label="Lateinische Übersetzung"><button class="btn" id="pruef">Prüfen</button></div>';
+  }else{
+    h += '<div class="antworten'+(anz === 3 ? ' drei' : '')+'">'+opts.map(function(o, i){
+      return '<button class="ant" data-i="'+i+'"><span class="nr">'+(i + 1)+'</span><span>'+esc(o[zuFeld])+'</span></button>';
+    }).join('')+'</div>';
+  }
+  h += '<div id="rueck"></div></div>';
+  app.innerHTML = h;
+  zurueckBinden();
+  if(tippen){
+    var inp = document.getElementById('eing');
+    inp.focus();
+    inp.onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); tippenPruefen(); } };
+    document.getElementById('pruef').onclick = tippenPruefen;
+  }else{
+    app.querySelectorAll('.ant').forEach(function(b){ b.onclick = function(){ wahl(+b.getAttribute('data-i')); }; });
+  }
+}
+function wahl(i){
+  if(Z.antwort !== null) return;
+  var c = Z.cur, gew = c.opts[i], ist = gew.id === c.w.id;
+  Z.antwort = i;
+  app.querySelectorAll('.ant').forEach(function(b, j){
+    b.disabled = true;
+    if(c.opts[j].id === c.w.id) b.classList.add('ok');
+    else if(j === i) b.classList.add('bad');
+  });
+  bewerten(ist, ist ? null : gew);
+}
+function tippenPruefen(){
+  if(Z.antwort !== null) return;
+  var inp = document.getElementById('eing'), c = Z.cur;
+  var eing = norm(inp.value);
+  if(!eing){ inp.focus(); return; }
+  var ist = [c.w.la].concat(c.w.alt).some(function(x){ return norm(x) === eing; });
+  Z.antwort = 1;
+  inp.disabled = true; document.getElementById('pruef').disabled = true;
+  inp.style.borderColor = ist ? 'var(--ok)' : 'var(--bad)';
+  bewerten(ist, ist ? null : {la:inp.value.trim()});
+}
+function bewerten(ist, gewaehlt){
+  var c = Z.cur, w = c.w, bonus = 0;
+  if(ist){
+    richtig(w.id); Z.ok++; Z.serie++;
+    bonus = Math.min(Math.max(Z.serie - 1, 0) * 2, 10);
+    Z.pts += 10 + bonus;
+  }else{
+    falsch(w.id); Z.nok++; Z.serie = 0; Z.fehl.push(w);
+  }
+  speichern();
+  var letzte = Z.i + 1 >= Z.q.length;
+  var txt;
+  if(ist) txt = '<b>✅ Richtig!</b> '+esc(w.de)+' = <b>'+esc(w.la)+'</b>'+(bonus ? ' <span class="klein">(+'+(10 + bonus)+' Punkte, Serie '+Z.serie+')</span>' : ' <span class="klein">(+10 Punkte)</span>');
+  else txt = '<b>❌ Leider falsch.</b> '+esc(w.de)+' heisst <b>'+esc(w.la)+'</b>.'+(gewaehlt && c.tippen ? ' <span class="klein">Du hast «'+esc(gewaehlt.la)+'» geschrieben.</span>' : '');
+  var r = document.getElementById('rueck');
+  r.className = 'rueck '+(ist ? 'ok' : 'bad');
+  r.innerHTML = '<div class="tx">'+txt+(w.h ? '<div class="merk">💡 '+esc(w.h)+'</div>' : '')+'</div><button class="btn" id="weiter">'+(letzte ? 'Ergebnis' : 'Weiter')+' ↵</button>';
+  var wb = document.getElementById('weiter');
+  wb.onclick = weiter; wb.focus();
+  var kopfEl = app.querySelector('.fortschritt'); if(kopfEl) refreshStats();
+}
+function refreshStats(){
+  var o = app.querySelector('.fortschritt'); if(!o) return;
+  o.querySelector('.st.ok').textContent = '✓ '+Z.ok;
+  o.querySelector('.st.bad').textContent = '✗ '+Z.nok;
+  o.querySelector('.st.pt').textContent = '⭐ '+Z.pts+(Z.serie >= 3 ? ' 🔥'+Z.serie : '');
+}
+function weiter(){
+  Z.i++;
+  if(Z.i >= Z.q.length){ Z.fertig = true; ergebnis(); }
+  else frage();
+}
+
+/* ---------- Paare verbinden ---------- */
+function paarSeite(){
+  var von = Z.seite * Z.proSeite, teil = Z.q.slice(von, von + Z.proSeite);
+  if(teil.length < 3 && Z.seite > 0 && Z.q.length - von < 3){ Z.fertig = true; return ergebnis(); }
+  Z.teil = teil; Z.links = mischen(teil); Z.rechts = mischen(teil); Z.sel = null; Z.gepaart = {};
+  zeichnePaare();
+}
+function zeichnePaare(){
+  var h = kopf(MODUS_TITEL.paare);
+  h += '<div class="karte"><div class="klein" style="margin-bottom:10px">Tippe links einen deutschen Begriff an, dann rechts die lateinische Übersetzung. (Seite '+(Z.seite + 1)+' von '+Math.ceil(Z.q.length / Z.proSeite)+')</div><div class="paare"><div class="spalte" id="pl">'+
+    Z.links.map(function(w){ return '<button class="pk'+(Z.gepaart[w.id] ? ' ok' : '')+(Z.sel === w.id ? ' sel' : '')+'" data-l="'+w.id+'"'+(Z.gepaart[w.id] ? ' disabled' : '')+'>'+esc(w.de)+'</button>'; }).join('')+
+    '</div><div class="spalte" id="pr">'+
+    Z.rechts.map(function(w){ return '<button class="pk'+(Z.gepaart[w.id] ? ' ok' : '')+'" data-r="'+w.id+'"'+(Z.gepaart[w.id] ? ' disabled' : '')+'>'+esc(w.la)+'</button>'; }).join('')+
+    '</div></div><div id="rueck"></div></div>';
+  app.innerHTML = h;
+  zurueckBinden();
+  app.querySelectorAll('[data-l]').forEach(function(b){ b.onclick = function(){ Z.sel = +b.getAttribute('data-l'); zeichnePaare(); }; });
+  app.querySelectorAll('[data-r]').forEach(function(b){ b.onclick = function(){ paarWahl(+b.getAttribute('data-r'), b); }; });
+}
+function paarWahl(rid, btn){
+  if(Z.sel === null){
+    var r = document.getElementById('rueck'); r.className = 'rueck'; r.style.background = 'var(--soft)'; r.innerHTML = '<div class="tx">Wähle zuerst links einen deutschen Begriff.</div>';
+    return;
+  }
+  var lid = Z.sel, w = W[lid];
+  if(lid === rid){
+    richtig(lid); Z.gepaart[lid] = 1; Z.ok++; Z.serie++;
+    Z.pts += 10 + Math.min(Math.max(Z.serie - 1, 0) * 2, 10);
+    Z.sel = null; speichern();
+    if(Object.keys(Z.gepaart).length >= Z.teil.length){
+      var weiterSeite = (Z.seite + 1) * Z.proSeite < Z.q.length;
+      zeichnePaare();
+      var r2 = document.getElementById('rueck'); r2.className = 'rueck ok';
+      r2.innerHTML = '<div class="tx"><b>✅ Alle Paare gefunden!</b></div><button class="btn" id="weiter">'+(weiterSeite ? 'Weiter' : 'Ergebnis')+' ↵</button>';
+      var wb = document.getElementById('weiter'); wb.focus();
+      wb.onclick = function(){
+        if(weiterSeite){ Z.seite++; paarSeite(); }
+        else{ Z.fertig = true; ergebnis(); }
+      };
+    }else zeichnePaare();
+  }else{
+    falsch(lid); Z.nok++; Z.serie = 0; if(Z.fehl.indexOf(w) < 0) Z.fehl.push(w); speichern();
+    btn.classList.add('bad');
+    var l = app.querySelector('[data-l="'+lid+'"]'); if(l) l.classList.add('bad');
+    var r3 = document.getElementById('rueck'); r3.className = 'rueck bad';
+    r3.innerHTML = '<div class="tx"><b>❌ Das passt nicht.</b> «'+esc(w.de)+'» ist nicht «'+esc(W[rid].la)+'». Probier es nochmal.</div>';
+    refreshStats();
+    Z.sel = null;
+    setTimeout(function(){
+      if(!Z || Z.m !== 'paare') return;
+      var rr = document.getElementById('rueck');
+      var hadBad = rr && rr.classList.contains('bad');
+      if(hadBad && !Z.fertig && !document.getElementById('weiter')){ zeichnePaare(); }
+    }, 900);
+  }
+}
+
+/* ---------- Lernkarten ---------- */
+function karte(){
+  if(!Z.deck.length){ Z.fertig = true; return ergebnis(); }
+  var w = Z.deck[0], dir = Z.kdir || (Z.kdir = (cfg.dir === 'ld' ? 'ld' : 'dl'));
+  var vorn = dir === 'dl' ? w.de : w.la, hinten = dir === 'dl' ? w.la : w.de;
+  Z.umgedreht = false;
+  var h = kopf(MODUS_TITEL.karten);
+  h += '<div class="lk-wrap"><div class="lk" id="lk" tabindex="0" role="button" aria-label="Karte umdrehen"><div class="vorne"><span class="lab">'+(dir === 'dl' ? 'Deutsch' : 'Latein')+' · '+esc(KAT[w.k].name)+'</span><span class="gross">'+esc(vorn)+'</span><span class="tipp">Tippen oder Leertaste zum Umdrehen</span></div>'+
+    '<div class="hinten"><span class="lab">'+(dir === 'dl' ? 'Latein' : 'Deutsch')+'</span><span class="gross">'+esc(hinten)+'</span>'+(w.h ? '<span class="merk" style="margin-top:8px">💡 '+esc(w.h)+'</span>' : '')+'</div></div></div>'+
+    '<div class="knoepfe" id="kbtn" style="visibility:hidden"><button class="btn zwei" id="nochmal">🔁 Nochmal (←)</button><button class="btn" id="gewusst">✅ Gewusst (→)</button></div>'+
+    '<div class="knoepfe"><button class="link" id="kdir">Seite wechseln ('+(dir === 'dl' ? 'Latein zuerst zeigen' : 'Deutsch zuerst zeigen')+')</button></div>';
+  app.innerHTML = h;
+  zurueckBinden();
+  var lk = document.getElementById('lk');
+  lk.onclick = kartenUm;
+  document.getElementById('nochmal').onclick = function(){ kartenAntwort(false); };
+  document.getElementById('gewusst').onclick = function(){ kartenAntwort(true); };
+  document.getElementById('kdir').onclick = function(){ Z.kdir = dir === 'dl' ? 'ld' : 'dl'; karte(); };
+}
+function kartenUm(){
+  var lk = document.getElementById('lk'); if(!lk) return;
+  Z.umgedreht = !Z.umgedreht;
+  lk.classList.toggle('um', Z.umgedreht);
+  document.getElementById('kbtn').style.visibility = Z.umgedreht ? 'visible' : 'hidden';
+}
+function kartenAntwort(ok){
+  if(!Z.umgedreht) return;
+  var w = Z.deck.shift();
+  if(ok){ richtig(w.id); Z.ok++; Z.gewusst++; Z.pts += 5; Z.serie++; }
+  else{ falsch(w.id); Z.nok++; Z.serie = 0; if(Z.fehl.indexOf(w) < 0) Z.fehl.push(w); Z.deck.push(w); }
+  speichern(); karte();
+}
+
+/* ---------- Ergebnis ---------- */
+function ergebnis(){
+  var versuche = Z.m === 'karten' ? Z.ok + Z.nok : Z.q.length;
+  var quote = Z.m === 'karten' ? Z.q.length / Math.max(1, versuche) : Z.ok / Math.max(1, Z.ok + (Z.m === 'paare' ? Z.nok : Z.nok));
+  var stars = quote >= .9 ? 3 : quote >= .7 ? 2 : quote >= .4 ? 1 : 0;
+  var zeile = Z.m === 'karten'
+    ? 'Du hast alle '+Z.q.length+' Karten geschafft (mit '+Z.nok+' Wiederholungen).'
+    : Z.m === 'paare'
+      ? Z.ok+' Paare gefunden, '+Z.nok+' Fehlversuche.'
+      : Z.ok+' von '+Z.q.length+' richtig.';
+  var msg = stars === 3 ? 'Super, das sitzt!' : stars === 2 ? 'Gut gemacht, fast alles sitzt.' : stars === 1 ? 'Ein Anfang ist gemacht. Wiederhol die Fehler gleich nochmal.' : 'Nicht schlimm, mit etwas Üben klappt es.';
+  var uniq = []; Z.fehl.forEach(function(w){ if(uniq.indexOf(w) < 0) uniq.push(w); });
+  var h = '<div class="kopf"><button class="btn zwei klein" id="zurueck">← Start</button><h1 style="font-size:1.1rem">'+MODUS_TITEL[Z.m]+' · Ergebnis</h1></div>'+
+    '<div class="karte erg"><div class="sterne" aria-label="'+stars+' von 3 Sternen">'+'⭐'.repeat(stars)+'<span style="opacity:.25">'+'⭐'.repeat(3 - stars)+'</span></div>'+
+    '<div class="gross">'+esc(zeile)+'</div><div>⭐ <b>'+Z.pts+' Punkte</b></div><p>'+msg+'</p>';
+  if(uniq.length){
+    h += '<div class="liste"><b>Das übst du nochmal:</b>'+uniq.map(function(w){ return '<div class="z"><span>'+esc(w.de)+'</span><span>'+esc(w.la)+'</span></div>'; }).join('')+'</div>';
+  }
+  h += '<div class="knoepfe">'+
+    (uniq.length ? '<button class="btn" id="fehler">🔁 Fehler üben</button>' : '')+
+    '<button class="btn'+(uniq.length ? ' zwei' : '')+'" id="nochmal">▶ Neue Runde</button><button class="btn zwei" id="start">Startseite</button></div></div>';
+  var gem = W.filter(gemeistert).length;
+  h += '<div class="hinweis" style="text-align:center">Insgesamt gelernt: <b>'+gem+' von '+W.length+'</b> Begriffen.</div>';
+  app.innerHTML = h;
+  zurueckBinden();
+  var modus = Z.m, fehler = uniq;
+  document.getElementById('start').onclick = function(){ Z = null; startseite(); };
+  document.getElementById('nochmal').onclick = function(){ starten(modus); };
+  var fb = document.getElementById('fehler');
+  if(fb) fb.onclick = function(){
+    var m = modus === 'paare' ? 'paare' : (modus === 'karten' ? 'karten' : modus === 'wdh' ? 'zuordnen' : modus);
+    var liste = mischen(fehler);
+    Z = {m:m, q:liste, i:0, pts:0, ok:0, nok:0, serie:0, fehl:[], fertig:false, antwort:null};
+    if(m === 'paare'){ if(liste.length < 3){ Z.m = 'mc'; frage(); } else { Z.seite = 0; Z.proSeite = 5; paarSeite(); } }
+    else if(m === 'karten'){ Z.deck = liste.slice(); Z.total = liste.length; Z.gewusst = 0; karte(); }
+    else if(liste.length < 1){ startseite(); }
+    else frage();
+  };
+}
+
+/* ---------- Tastatur ---------- */
+document.addEventListener('keydown', function(e){
+  if(!Z || e.ctrlKey || e.metaKey || e.altKey) return;
+  var tag = (e.target && e.target.tagName) || '';
+  if(Z.m === 'karten' && !Z.fertig){
+    if(e.key === ' ' || e.key === 'Spacebar'){ e.preventDefault(); kartenUm(); }
+    else if(e.key === 'ArrowRight') kartenAntwort(true);
+    else if(e.key === 'ArrowLeft') kartenAntwort(false);
+    return;
+  }
+  if(Z.m === 'paare' || Z.fertig) return;
+  if(Z.antwort !== null){
+    if(e.key === 'Enter' && tag !== 'BUTTON'){ e.preventDefault(); weiter(); }
+    return;
+  }
+  if(tag === 'INPUT') return;
+  var n = parseInt(e.key, 10);
+  if(n >= 1 && n <= 4 && Z.cur && !Z.cur.tippen && n <= Z.cur.opts.length) wahl(n - 1);
+});
+
+startseite();
+})();
+</script>
+</body>
+</html>
