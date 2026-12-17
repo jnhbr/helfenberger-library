@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2026-12-17-pruefung-papierstil', datum:'2026-12-17', fuer:'lehrer', text:'📄 Online-Prüfungen herunterladen sieht jetzt aus wie das korrigierte Papierblatt: Antworten der Schüler:innen blau in Handschrift, auf den Linien; Korrektur rot mit Haken, Kreis bei falsch Angekreuztem, rot unterstrichenen falschen Antworten, der richtigen Lösung darunter und den Punkten pro Aufgabe. Bilder, Tabellen und Lückentexte kommen wie auf Papier mit. Dazu gibt es ein Blatt «_Auswertung» für dich: Schnitt pro Aufgabe, was nochmals zu besprechen ist und alle Noten. Diktate, Tipptests und Übungstrainer-Prüfungen bleiben wie bisher.'},
   {id:'2026-12-17-latein-bio', datum:'2026-12-17', fuer:'alle', text:'🏛️ Neu in Biologie: «Biologie auf Latein». Übe Fachbegriffe wie Cor, Pulmo und Femur mit Zuordnen, Multiple Choice, Paaren und Lernkarten. Was du falsch hast, kommt von selbst wieder dran.'},
   {id:'2026-12-16-rsw-abgabe-haken', datum:'2026-12-16', fuer:'lehrer', text:'☑️ Abgaben zur Rechtschreib-Prüfung haken sich selbst ab, sobald jemand die Prüfung dieses Teils abgegeben hat (beim Öffnen deines Kalenders).'},
   {id:'2026-12-16-spiele-pruefung', datum:'2026-12-16', fuer:'alle', text:'♟️🂡🧩 Prüfung abgegeben? Dann sind Schach, Jassen und die Rätsel für dich offen, solange die Prüfung noch läuft.'},

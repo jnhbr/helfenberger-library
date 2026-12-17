@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=1bf5d1f389" defer></script>
-<script src="app/neuigkeiten.js?v=155eaccac9" defer></script>
+<script src="app/neuigkeiten.js?v=163e8c2e37" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -12835,7 +12835,7 @@ async function svaPdf(blatt, fuss){
 }
 // Seiten (je ein Array von PDF-Operatoren, Schriften /F1 normal und /F2 fett) → PDF-Bytes.
 // Auch für den 📄 Download der Prüfungen (pruefPdf); bilder = [{data:JPEG-Bytes, w, h}] als /Im0, /Im1 …
-async function svaPdfSchreiben(seiten, N, B, W, H, bilder){
+async function svaPdfSchreiben(seiten, N, B, W, H, bilder, Hf){
   bilder = bilder || [];
   var teile = [], pos = 0, offs = [];
   var raus = function(x){
@@ -12865,14 +12865,16 @@ async function svaPdfSchreiben(seiten, N, B, W, H, bilder){
   await schrift(6, B, 'MappeSans-Bold', 130);
   var bild0 = 9 + 2*seiten.length;
   var xobj = bilder.length ? ' /XObject << '+bilder.map(function(b, k){ return '/Im'+k+' '+(bild0 + k)+' 0 R'; }).join(' ')+' >>' : '';
+  var hand0 = bild0 + bilder.length;   // optionale dritte Schrift (Handschrift der Papier-Prüfungen) hinter den Bildern
   for(var i = 0; i < seiten.length; i++){
-    obj(9 + 2*i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 3 0 R /F2 6 0 R >>'+xobj+' >> /Contents '+(10 + 2*i)+' 0 R >>');
+    obj(9 + 2*i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 3 0 R /F2 6 0 R'+(Hf ? ' /F3 '+hand0+' 0 R' : '')+' >>'+xobj+' >> /Contents '+(10 + 2*i)+' 0 R >>');
     await strom(10 + 2*i, bytesAus(seiten[i].join('\n')));
   }
   bilder.forEach(function(b, k){
     obj(bild0 + k, '/Type /XObject /Subtype /Image /Width '+b.w+' /Height '+b.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', b.data);
   });
-  var anzahl = bild0 + bilder.length, xref = pos, zehn = function(v){ return ('0000000000' + v).slice(-10); };
+  if(Hf) await schrift(hand0, Hf, 'MappeHand-Regular', 60);
+  var anzahl = hand0 + (Hf ? 3 : 0), xref = pos, zehn = function(v){ return ('0000000000' + v).slice(-10); };
   raus('xref\n0 '+anzahl+'\n0000000000 65535 f \n');
   for(var nr = 1; nr < anzahl; nr++) raus(zehn(offs[nr])+' 00000 n \n');
   raus('trailer\n<< /Size '+anzahl+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
@@ -42124,9 +42126,12 @@ function pruefAbgabeBlatt(p, r, wied){
       });
     });
   }
-  return {titel:p.titel || 'Prüfung', name:r.name, klasse:klasseLabel(pruefKl(p.id)), fach:p.fach ? subjectName(p.fach) : '',
+  var blatt = {titel:p.titel || 'Prüfung', name:r.name, klasse:klasseLabel(pruefKl(p.id)), fach:p.fach ? subjectName(p.fach) : '',
     datum:new Date(am).toLocaleDateString('de-CH'), note:pruefNoteText(pruefNoteVon(p, t, erg.punkte, erg.max)), punkte:pk,
     diktat:!!p.diktat, texte:texte, details:details, arten:arten};
+  // Online-Prüfungen (Bank, kein Diktat): Papier-Stil mit blauen Antworten und roter Korrektur
+  if(pruefPapierArt(p) && pruef.loes[p.id]) pruefPapierModell(p, r, blatt);
+  return blatt;
 }
 // Klick-Bild des Übungstrainers als eigenständiges SVG, die angetippte Stelle dunkel.
 function pruefHotbildSvg(f, wert){
@@ -42193,7 +42198,10 @@ async function pruefSvgJpeg(svg){
 // Alle Bilder der Blätter einmal umwandeln (das Sammel-PDF braucht dieselben).
 async function pruefBlattBilder(blaetter, melde){
   var map = new Map(), liste = [];
-  blaetter.forEach(function(b){ b.details.forEach(function(d){ (d.bilder || []).forEach(function(svg){ if(!map.has(svg)){ map.set(svg, null); liste.push(svg); } }); }); });
+  blaetter.forEach(function(b){
+    b.details.forEach(function(d){ (d.bilder || []).forEach(function(svg){ if(!map.has(svg)){ map.set(svg, null); liste.push(svg); } }); });
+    (b.alleBilder || []).forEach(function(svg){ if(!map.has(svg)){ map.set(svg, null); liste.push(svg); } });
+  });
   for(var i = 0; i < liste.length; i++){
     if(melde) melde('Bilder ' + (i + 1) + ' von ' + liste.length + ' …');
     map.set(liste[i], await pruefSvgJpeg(liste[i]));
@@ -42204,8 +42212,15 @@ async function pruefPdf(blaetter, doppelseitig, bildMap){
   var F = await svaSchriftenLaden(), N = F[0], B = F[1];
   var W = 595.28, H = 841.89, M = 56.7, CW = W - 2*M, G = 11, ZA = G * 1.5, UNTEN = H - M - 14, EIN = 22;
   var num = function(v){ return String(Math.round(v * 100) / 100); };
-  var alle = [], bilder = [], bildNr = new Map();
+  var alle = [], bilder = [], bildNr = new Map(), Hf = null;
+  if(blaetter.some(function(b){ return b.papier; })) Hf = await pruefHandLaden();
   blaetter.forEach(function(b){
+    if(b.papier){
+      var ps = pruefPapierSeiten(b, {N:N, B:B, Hf:Hf, W:W, H:H, M:M, bildMap:bildMap, bilder:bilder, bildNr:bildNr});
+      if(doppelseitig && ps.length % 2) ps.push([]);
+      alle = alle.concat(ps);
+      return;
+    }
     var seiten = [], ops = null, y = 0;
     var neu = function(){ ops = ['0 g 0 G 0.75 w']; seiten.push(ops); y = M; };
     var text = function(s, f, size, x, oben, hoehe){ ops.push('BT /'+(f === B ? 'F2' : 'F1')+' '+size+' Tf '+num(x)+' '+num(H - oben - hoehe/2 - f.cap*size/2000)+' Td ('+svaPdfStr(s)+') Tj ET'); };
@@ -42324,7 +42339,417 @@ async function pruefPdf(blaetter, doppelseitig, bildMap){
     if(doppelseitig && seiten.length % 2) seiten.push([]);
     alle = alle.concat(seiten);
   });
-  return svaPdfSchreiben(alle, N, B, W, H, bilder);
+  return svaPdfSchreiben(alle, N, B, W, H, bilder, Hf);
+}
+/* ---------- Papier-Stil für Online-Prüfungen (17.12.2026) ----------
+   «Abgaben herunterladen» setzt eine korrigierte Online-Prüfung (Art «bank», kein Diktat) wie ein ausgedrucktes Blatt:
+   Altnau-Kopf mit Punktefeld, die Aufgaben so wie auf Papier (Tabellen, Lückentexte, Ankreuzen, Linien für offene Antworten,
+   Bilder). Antworten der Schüler:innen blau in Handschrift (Kalam, sva/schrift-hand.ttf, OFL), die Korrektur rot: Haken,
+   Kreis um falsch Angekreuztes, rot unterstrichene falsche Antworten, die richtige Lösung rot darunter, Punkte pro Aufgabe.
+   Dazu optional die Rückmeldung (KI-Feedback) und ein Auswertungsblatt für die Lehrperson. Alle anderen Prüfungsarten
+   bleiben beim schwarzen Blatt von pruefPdf. */
+var PRUEF_BLAU = '0.122 0.247 0.749', PRUEF_ROT = '0.827 0.125 0.122';
+var pruefHandSchrift = null;
+function pruefHandLaden(){
+  if(!pruefHandSchrift) pruefHandSchrift = fetch('sva/schrift-hand.ttf').then(function(res){ if(!res.ok) throw new Error('Schrift '+res.status); return res.arrayBuffer(); }).then(svaTtf)
+    .catch(function(err){ pruefHandSchrift = null; throw err; });
+  return pruefHandSchrift;
+}
+// Logo der Prüfungen als JPEG (weisser Grund) für das PDF.
+async function pruefLogoJpeg(){
+  try{
+    var res = await fetch('assets/logo-pruefung.png');
+    if(!res.ok) return null;
+    var bmp = await createImageBitmap(await res.blob());
+    var hp = 46, wp = hp * bmp.width / bmp.height, k = 4, cw = Math.round(wp * k), ch = Math.round(hp * k);
+    var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch); cx.drawImage(bmp, 0, 0, cw, ch);
+    var blob = await new Promise(function(ok){ cv.toBlob(ok, 'image/jpeg', 0.92); });
+    if(!blob) return null;
+    return {data:new Uint8Array(await blob.arrayBuffer()), w:cw, h:ch, pw:wp, ph:hp};
+  }catch(e){ console.warn('Logo', e); return null; }
+}
+function pruefPapierArt(p){ return pruefArt(p) === 'bank' && !p.diktat; }
+// Ergänzt das Blatt (pruefAbgabeBlatt) um das Papier-Modell: Aufgaben nach «kat» gruppiert, wie in der Prüfung.
+function pruefPapierModell(p, r, blatt){
+  var t = r.t, erg = r.erg, loes = pruef.loes[p.id] || {}, ant = t.antworten || {}, det = {}, gruppen = [], idx = {}, bilder = [], vorBild = null, vorKon = null;
+  (erg.details || []).forEach(function(d){ if(d.id) det[d.id] = d; });
+  (p.fragen || []).forEach(function(q){
+    if(!loes[q.id] || !det[q.id]) return;
+    var k = q.kat || q.id;
+    if(!(k in idx)){ idx[k] = gruppen.length; gruppen.push({kat:k, fragen:[]}); }
+    gruppen[idx[k]].fragen.push({q:q, L:loes[q.id], d:det[q.id], v:ant[q.id]});
+  });
+  gruppen.forEach(function(a, i){
+    a.nr = i + 1; a.pk = 0; a.max = 0;
+    var ersteQ = a.fragen[0].q;
+    a.titel = ersteQ.kat ? a.kat.split('·').slice(-1)[0].trim() : String(ersteQ.frage || '').slice(0, 50);
+    a.fragen.forEach(function(f){
+      a.pk += f.d.pkt; a.max += f.d.max;
+      var svg = f.q.bild != null && (p.bilder || [])[f.q.bild] ? p.bilder[f.q.bild] : null;
+      if(f.q.kontext && f.q.kontext !== vorKon) f.kontext = f.q.kontext;
+      if(svg && svg !== vorBild){ f.bild = svg; bilder.push(svg); }
+      vorKon = f.q.kontext || null; vorBild = svg;
+    });
+  });
+  var fb = t.kiFeedback;
+  blatt.papier = {aufgaben:gruppen, pk:erg.punkte, max:erg.max,
+    rueck:fb && ((fb.staerken || []).length || (fb.schritte || []).length) ? {staerken:(fb.staerken || []).filter(Boolean), schritte:(fb.schritte || []).filter(Boolean)} : null};
+  blatt.alleBilder = bilder;
+  return blatt;
+}
+// Eine Papier-Seitenfolge (Array von Seiten, je ein Array PDF-Operatoren). c = {N, B, Hf, W, H, M, bildMap, bilder, bildNr}.
+function pruefPapierSeiten(b, c){
+  var N = c.N, B = c.B, Hh = c.Hf, W = c.W, H = c.H, M = c.M, CW = W - 2*M, G = 11, ZA = G * 1.5, UNTEN = H - M - 14, HS = 12, LP = 22;
+  var seiten = [], ops = [], y = 0, trocken = false, K = 0.5523;
+  var num = function(v){ return String(Math.round(v * 100) / 100); };
+  var schwarz = '0 g 0 G';
+  var neu = function(){ if(trocken) return; ops = ['0 g 0 G 0.75 w']; seiten.push(ops); y = M; };
+  var platz = function(h){ if(!trocken && y + h > UNTEN) neu(); };
+  var fname = function(f){ return f === B ? 'F2' : f === Hh ? 'F3' : 'F1'; };
+  var br = function(s, f, size){ return svaPdfBreite(s, f, size); };
+  // Text mit Farbe (rg-Wert oder null = schwarz), mittig in der Zeilenhöhe.
+  var txt = function(s, f, size, x, oben, hoehe, col){
+    if(col) ops.push(col + ' rg');
+    ops.push('BT /' + fname(f) + ' ' + size + ' Tf ' + num(x) + ' ' + num(H - oben - hoehe/2 - f.cap*size/2000) + ' Td (' + svaPdfStr(s) + ') Tj ET');
+    if(col) ops.push('0 g');
+  };
+  // Text auf fester Grundlinie (von oben gemessen): jede Zeile steht exakt auf ihrer Linie, nichts kann abrutschen.
+  var txtB = function(s, f, size, x, grund, col){
+    if(col) ops.push(col + ' rg');
+    ops.push('BT /' + fname(f) + ' ' + size + ' Tf ' + num(x) + ' ' + num(H - grund) + ' Td (' + svaPdfStr(s) + ') Tj ET');
+    if(col) ops.push('0 g');
+  };
+  var linie = function(x1, y1, x2, y2, col, w){ ops.push((col ? col + ' RG ' : '') + (w || 0.75) + ' w ' + num(x1) + ' ' + num(H - y1) + ' m ' + num(x2) + ' ' + num(H - y2) + ' l S 0 G 0.75 w'); };
+  var rot = function(x1, y1, x2){ linie(x1, y1, x2, y1, PRUEF_ROT, 1.3); };
+  var rect = function(x, oben, w, h){ ops.push(num(x) + ' ' + num(H - oben - h) + ' ' + num(w) + ' ' + num(h) + ' re S'); };
+  var haken = function(cx, cy){
+    ops.push(PRUEF_ROT + ' RG 1.6 w ' + num(cx - 4) + ' ' + num(H - cy) + ' m ' + num(cx - 1) + ' ' + num(H - cy - 4) + ' l ' + num(cx + 5) + ' ' + num(H - cy + 5) + ' l S 0 G 0.75 w');
+  };
+  var kreis = function(cx, cy, rx, ry){
+    var X = H - cy;
+    ops.push(PRUEF_ROT + ' RG 1.4 w ' + num(cx + rx) + ' ' + num(X) + ' m ' +
+      num(cx + rx) + ' ' + num(X + K*ry) + ' ' + num(cx + K*rx) + ' ' + num(X + ry) + ' ' + num(cx) + ' ' + num(X + ry) + ' c ' +
+      num(cx - K*rx) + ' ' + num(X + ry) + ' ' + num(cx - rx) + ' ' + num(X + K*ry) + ' ' + num(cx - rx) + ' ' + num(X) + ' c ' +
+      num(cx - rx) + ' ' + num(X - K*ry) + ' ' + num(cx - K*rx) + ' ' + num(X - ry) + ' ' + num(cx) + ' ' + num(X - ry) + ' c ' +
+      num(cx + K*rx) + ' ' + num(X - ry) + ' ' + num(cx + rx) + ' ' + num(X - K*ry) + ' ' + num(cx + rx) + ' ' + num(X) + ' c S 0 G 0.75 w');
+  };
+  var zeilenN = function(zl, f, size, x, oben, za, col){ zl.forEach(function(z, i){ txt(z, f, size, x, oben + i*za, za, col); }); };
+  // Misst, ohne zu zeichnen: liefert die Höhe, die fn von y = 0 an braucht.
+  var mess = function(fn){
+    var o = ops, y0 = y, t0 = trocken, h;
+    ops = []; y = 0; trocken = true;
+    try{ fn(); h = y; } finally { ops = o; y = y0; trocken = t0; }
+    return h;
+  };
+  var bildSetzen = function(svg, x){
+    var img = c.bildMap && c.bildMap.get(svg);
+    if(!img) return;
+    if(!c.bildNr.has(svg)){ c.bildNr.set(svg, c.bilder.length); c.bilder.push(img); }
+    platz(img.ph + 8); y += 4;
+    ops.push('q ' + num(img.pw) + ' 0 0 ' + num(img.ph) + ' ' + num(x) + ' ' + num(H - y - img.ph) + ' cm /Im' + c.bildNr.get(svg) + ' Do Q');
+    y += img.ph + 6;
+  };
+  var fussZeile = function(){
+    seiten.forEach(function(o, i){
+      ops = o; ops.push('0.45 g');
+      txt(svaWinText(b.titel + ' · ' + b.name + ' · Seite ' + (i + 1) + ' von ' + seiten.length), N, 8, M, H - M + 2, 12);
+      ops.push('0 g');
+    });
+  };
+  var pt = function(v){ return pruefZahlText(v); };
+  // «(  pk / max)» rechtsbündig: pk rot in Handschrift
+  var punkteRechts = function(pkV, maxV, hs){
+    var a1 = '(', a2 = svaWinText(pt(pkV)), a3 = svaWinText(' / ' + pt(maxV) + ')'), w1 = br(a1, N, G), w2 = br(a2, Hh, hs), w3 = br(a3, N, G), x = M + CW - (w1 + w2 + w3);
+    txt(a1, N, G, x, y, ZA); txt(a2, Hh, hs, x + w1, y, ZA, PRUEF_ROT); txt(a3, N, G, x + w1 + w2, y, ZA);
+    return w1 + w2 + w3;
+  };
+
+  neu();
+  // ---- Kopf mit Logo
+  var logo = c.bildMap && c.bildMap.get('__logo'), kx = M;
+  if(logo){
+    if(!c.bildNr.has('__logo')){ c.bildNr.set('__logo', c.bilder.length); c.bilder.push(logo); }
+    ops.push('q ' + num(logo.pw) + ' 0 0 ' + num(logo.ph) + ' ' + num(M) + ' ' + num(H - y - logo.ph) + ' cm /Im' + c.bildNr.get('__logo') + ' Do Q');
+    kx = M + logo.pw + 14;
+  }
+  txt(svaWinText('Sekundarschule Altnau' + (b.fach ? ' · ' + b.fach : '') + (b.klasse ? ' · ' + b.klasse : '')), N, 9.5, kx, y + 2, 14);
+  zeilenN(svaUmbruch(b.titel, B, 15, W - M - kx), B, 15, kx, y + 18, 21);
+  y += 52;
+
+  // ---- Auswertungsblatt für die Lehrperson
+  if(b.auswertung){
+    var A = b.auswertung, spalten = [0, 215, 255, 305, 385];
+    txt(svaWinText('Klassen-Auswertung'), B, 13, M, y, 20); y += 24;
+    txt(svaWinText(A.kopf), N, G, M, y, ZA); y += ZA + 8;
+    txt(svaWinText('Pro Aufgabe'), B, G, M, y, ZA); y += ZA + 2;
+    ops.push('0.9 g ' + num(M) + ' ' + num(H - y - 16) + ' ' + num(CW) + ' 16 re f 0 g');
+    ['Aufgabe', 'Max', 'Schnitt', 'Volle Punkte', 'Erreicht'].forEach(function(h, i){ txt(svaWinText(h), B, 9.5, M + spalten[i] + 3, y, 16); });
+    y += 16;
+    A.aufgaben.forEach(function(a){
+      var zl = svaUmbruch(a.nr + ' ' + a.titel, N, 10, spalten[1] - 8), h = Math.max(18, zl.length * 13 + 5);
+      platz(h);
+      rect(M, y, CW, h);
+      zeilenN(zl, N, 10, M + 3, y + 3, 13);
+      txt(svaWinText(pt(a.max)), N, 10, M + spalten[1] + 3, y, h);
+      txt(svaWinText(pt(Math.round(a.schnitt * 10) / 10)), N, 10, M + spalten[2] + 3, y, h);
+      txt(svaWinText(a.voll + ' von ' + A.n), N, 10, M + spalten[3] + 3, y, h);
+      ops.push('0.88 g ' + num(M + spalten[4] + 3) + ' ' + num(H - y - h/2 - 4) + ' 60 8 re f ' + PRUEF_ROT + ' rg ' + num(M + spalten[4] + 3) + ' ' + num(H - y - h/2 - 4) + ' ' + num(60 * a.anteil) + ' 8 re f 0 g');
+      txt(svaWinText(Math.round(a.anteil * 100) + ' %'), N, 10, M + spalten[4] + 68, y, h);
+      y += h;
+    });
+    y += 14; platz(ZA * 5);
+    if(A.schwach.length){
+      txt(svaWinText('Nochmals besprechen (am wenigsten erreicht)'), B, G, M, y, ZA); y += ZA + 2;
+      A.schwach.forEach(function(a){ txt(svaWinText('Aufgabe ' + a.nr + ' – ' + a.titel + ' (' + Math.round(a.anteil * 100) + ' %)'), N, 10.5, M + 10, y, ZA); y += ZA; });
+    }
+    y += 14; platz(ZA * 4);
+    txt(svaWinText('Noten'), B, G, M, y, ZA); y += ZA + 2;
+    ['Name', 'Punkte', 'Note'].forEach(function(h, i){ ops.push('0.9 g ' + num(M + [0, 215, 330][i]) + ' ' + num(H - y - 16) + ' ' + [215, 115, 100][i] + ' 16 re f 0 g'); txt(svaWinText(h), B, 9.5, M + [0, 215, 330][i] + 3, y, 16); });
+    y += 16;
+    A.noten.forEach(function(z){
+      platz(18);
+      rect(M, y, 215, 18); rect(M + 215, y, 115, 18); rect(M + 330, y, 100, 18);
+      txt(svaWinText(z.name), N, 10, M + 3, y, 18); txt(svaWinText(z.punkte), N, 10, M + 218, y, 18); txt(svaWinText(z.note), B, 10, M + 333, y, 18);
+      y += 18;
+    });
+    fussZeile();
+    return seiten;
+  }
+
+  var P = b.papier;
+  // ---- Name / Klasse / Datum / Punkte
+  var cw4 = [0.34, 0.16, 0.22, 0.28].map(function(f){ return CW * f; }), xs = [M, M + cw4[0], M + cw4[0] + cw4[1], M + cw4[0] + cw4[1] + cw4[2]];
+  var kopfT = ['Name', 'Klasse', 'Datum', 'Punkte'], fh = 16, rh = 54;
+  kopfT.forEach(function(h, i){ rect(xs[i], y, cw4[i], fh); txt(svaWinText(h), B, 9.5, xs[i] + 6, y, fh); rect(xs[i], y + fh, cw4[i], rh); });
+  txt(svaWinText(b.name), Hh, 14, xs[0] + 6, y + fh + 4, 24, PRUEF_BLAU);
+  txt(svaWinText(b.klasse || ''), Hh, 13, xs[1] + 6, y + fh + 4, 24, PRUEF_BLAU);
+  txt(svaWinText(b.datum || ''), Hh, 13, xs[2] + 6, y + fh + 4, 24, PRUEF_BLAU);
+  txt(svaWinText(pt(P.pk) + ' / ' + pt(P.max)), Hh, 17, xs[3] + 6, y + fh + 3, 26, PRUEF_ROT);
+  txt(svaWinText('Note ' + b.note), Hh, 15, xs[3] + 6, y + fh + 28, 22, PRUEF_ROT);
+  y += fh + rh + 12;
+
+  // ---- eine Frage
+  var frageZeichnen = function(f, buchst){
+    var q = f.q, L = f.L, d = f.d, v = f.v, x0 = M, bx = M + (buchst ? 16 : 0), bw = CW - (bx - M);
+    var ok = d.ok, G0 = (L.gaps || []), ant;
+    var loesText = function(s, size, x, breite){
+      var zl = svaUmbruch(s, Hh, size, breite); zeilenN(zl, Hh, size, x, y, size + 5, PRUEF_ROT); y += zl.length * (size + 5);
+    };
+    if(f.kontext){ var kz = svaUmbruch(f.kontext, N, G, CW); zeilenN(kz, N, G, M, y, ZA); y += kz.length * ZA + 3; }
+    if(f.bild) bildSetzen(f.bild, M);
+
+    if(q.typ === 'luecke' && q.imp){
+      ant = rswAnsListe(v, rswGapZahl(q));
+      var teile = (q.teile || []).filter(function(x){ return x && typeof x === 'object'; }), ra = q.raster;
+      if(!ra && teile.length && teile.every(function(x){ return x.o; })){
+        ra = {kopf:[''].concat(teile[0].o), sp:[3].concat(teile[0].o.map(function(){ return 1.4; })),
+          zeilen:teile.map(function(x){ return {z:[x.l || ''].concat(x.o.map(function(o){ return {g:x.g, x:o}; }))}; })};
+      }
+      var teilVon = function(g){ return teile.filter(function(x){ return x.g === g; })[0] || {}; };
+      var gapOk = function(g){
+        var tl = teilVon(g), e = String(G0[g] == null ? '' : G0[g]), a = ant[g];
+        if(tl.offen){ var gd = (d.gaps || []).filter(function(z){ return z.id === q.id + '_g' + g; })[0]; return !!gd && gd.pkt >= gd.max; }
+        return tl.o ? a === e : !!pruefKurzOk(a, e.split(' / '));
+      };
+      if(ra){
+        var sp = ra.sp || ra.kopf.map(function(){ return 1; }), tot = sp.reduce(function(s, x){ return s + x; }, 0);
+        var cws = sp.map(function(s){ return CW * s / tot; }), cxs = [], acc = M;
+        cws.forEach(function(w){ cxs.push(acc); acc += w; });
+        var zelle = function(zl, i, oben, rhoehe){
+          var x = cxs[i], w = cws[i], pad = 5;
+          if(typeof zl === 'string'){ var tz = svaUmbruch(zl, N, 10.5, w - 2*pad); zeilenN(tz, N, 10.5, x + pad, oben + 4, 15); return tz.length * 15 + 8; }
+          var g = zl.g;
+          if(zl.x != null){
+            var gew = ant[g] === zl.x, rich = String(G0[g] == null ? '' : G0[g]) === zl.x, mx = x + w/2, my = oben + Math.max(rhoehe, 26)/2;
+            if(gew){ var xb = br('X', Hh, 15); txt('X', Hh, 15, mx - xb/2, my - 10, 20, PRUEF_BLAU); }
+            if(gew && !rich) kreis(mx, my, 12, 10);
+            else if(gew && rich) haken(mx + 15, my);
+            else if(rich) haken(mx, my);
+            return 26;
+          }
+          var tl = teilVon(g), val = ant[g] == null ? '' : String(ant[g]), gok = gapOk(g), tzl = val ? svaUmbruch(val, Hh, HS, w - 2*pad - 14) : [], h = Math.max(1, tzl.length) * 19 + 4;
+          tzl.forEach(function(z, k){
+            txt(z, Hh, HS, x + pad, oben + 3 + k*19, 19, PRUEF_BLAU);
+            if(!gok) rot(x + pad, oben + 3 + k*19 + 17, x + pad + br(z, Hh, HS));
+          });
+          if(gok) haken(x + w - 12, oben + 12);
+          else {
+            var sol = tl.offen ? String(G0[g] == null ? '' : G0[g]) : String(G0[g] == null ? '' : G0[g]).split(' / ')[0], sl = svaUmbruch(sol, Hh, 10.5, w - 2*pad);
+            zeilenN(sl, Hh, 10.5, x + pad, oben + h, 14, PRUEF_ROT);
+            h += sl.length * 14 + 2;
+          }
+          return h + 6;
+        };
+        // Kopfzeile
+        var kh = Math.max.apply(null, ra.kopf.map(function(k, i){ return svaUmbruch(k, B, 10, cws[i] - 10).length; })) * 14 + 6;
+        platz(kh + 30);
+        ra.kopf.forEach(function(k, i){ rect(cxs[i], y, cws[i], kh); zeilenN(svaUmbruch(k, B, 10, cws[i] - 10), B, 10, cxs[i] + 5, y + 3, 14); });
+        y += kh;
+        ra.zeilen.forEach(function(zz){
+          var rh2 = Math.max(24, Math.max.apply(null, zz.z.map(function(zl, i){ return mess(function(){ y += zelle(zl, i, 0, 0); }); })));
+          platz(rh2);
+          zz.z.forEach(function(zl, i){ rect(cxs[i], y, cws[i], rh2); zelle(zl, i, y, rh2); });
+          y += rh2;
+        });
+        y += 4; return;
+      }
+      // Lückentext: Wörter und Lücken fliessen, die richtige Lösung steht rot unter der Lücke
+      var lx = bx, LH = 36;
+      var umbruch = function(w){ if(lx + w > M + CW && lx > bx){ y += LH; platz(LH); lx = bx; } };
+      platz(LH);
+      (q.teile || []).forEach(function(tl){
+        if(typeof tl === 'string'){
+          svaWinText(tl).split(/( )/).forEach(function(tok){
+            if(!tok) return;
+            var w = br(tok, N, G); if(tok !== ' ') umbruch(w);
+            if(lx === bx && tok === ' ') return;
+            txt(tok, N, G, lx, y + 4, 20); lx += w;
+          });
+          return;
+        }
+        var val = ant[tl.g] == null ? '' : String(ant[tl.g]), gok = gapOk(tl.g), vw = val ? br(svaWinText(val), Hh, HS) + 12 : 0, gw = Math.max(64, (tl.w || 8) * 4.6, vw);
+        umbruch(gw);
+        linie(lx, y + 22, lx + gw, y + 22, null, 0.75);
+        if(val){ txt(svaWinText(val), Hh, HS, lx + 4, y + 4, 20, PRUEF_BLAU); if(!gok) rot(lx + 4, y + 21, lx + 4 + vw - 12); }
+        if(gok){ if(val) haken(lx + gw + 5, y + 14); }
+        else txt(svaWinText(String(G0[tl.g] == null ? '' : G0[tl.g]).split(' / ')[0]), Hh, 10.5, lx + 2, y + 23, 13, PRUEF_ROT);
+        lx += gw + 14;
+      });
+      y += LH; return;
+    }
+    if(q.typ === 'mc' || q.typ === 'tf'){
+      var opts = q.typ === 'tf' ? ['Wahr', 'Falsch'] : q.optionen, rich = q.typ === 'tf' ? [L.loesung === true ? 0 : 1] : Array.isArray(L.loesung) ? L.loesung : [L.loesung];
+      var gewv = q.typ === 'tf' ? (v === true ? [0] : v === false ? [1] : []) : Array.isArray(v) ? v : v != null ? [v] : [];
+      opts.forEach(function(o, i){
+        var zl = svaUmbruch(o, N, G, bw - 40), h = zl.length * ZA + 2;
+        platz(h);
+        rect(bx, y + 3, 12, 12);
+        var gw2 = gewv.indexOf(i) >= 0, rr = rich.indexOf(i) >= 0;
+        if(gw2) txt('X', Hh, 14, bx + 1.5, y, 18, PRUEF_BLAU);
+        zeilenN(zl, N, G, bx + 22, y, ZA);
+        if(gw2 && !rr) rot(bx + 22, y + ZA - 3, bx + 22 + br(zl[zl.length - 1], N, G));
+        if(rr) haken(bx + 22 + br(zl[zl.length - 1], N, G) + 14, y + ZA/2 + (zl.length - 1) * ZA);
+        y += h;
+      });
+      y += 2; return;
+    }
+    if(q.typ === 'reihenfolge' && Array.isArray(v) && Array.isArray(L.loesung)){
+      var bu = 'ABCDEFGHIJ';
+      q.items.forEach(function(it, i){ var zl = svaUmbruch(bu.charAt(i) + '   ' + it, N, G, bw); platz(zl.length * ZA); zeilenN(zl, N, G, bx, y, ZA); y += zl.length * ZA; });
+      y += 3; platz(ZA * 2);
+      txt('Reihenfolge:', N, G, bx, y, ZA);
+      var lx2 = bx + br('Reihenfolge:', N, G) + 10;
+      v.forEach(function(it, i){
+        var ch = bu.charAt(it), cwd = br(ch, Hh, 14);
+        txt(ch, Hh, 14, lx2, y - 1, ZA + 2, PRUEF_BLAU);
+        if(it !== L.loesung[i]) rot(lx2, y + ZA - 2, lx2 + cwd);
+        lx2 += cwd + 18;
+        if(i < v.length - 1) txt(svaWinText('–'), Hh, 12, lx2 - 14, y, ZA, PRUEF_BLAU);
+      });
+      if(ok) haken(lx2 + 4, y + ZA/2);
+      y += ZA + 2;
+      if(!ok){ txt(svaWinText('Richtig: ' + L.loesung.map(function(i){ return bu.charAt(i); }).join(' – ')), Hh, 11.5, bx, y, 17, PRUEF_ROT); y += 19; }
+      return;
+    }
+    if(q.typ === 'zuordnen' && Array.isArray(L.loesung)){
+      var arr = Array.isArray(v) ? v : [];
+      q.links.forEach(function(l, i){
+        var gleich = arr[i] === L.loesung[i], zl = svaUmbruch(l, N, G, bw * 0.5 - 10), h = Math.max(zl.length * ZA, 20) + (gleich ? 2 : 17);
+        platz(h);
+        zeilenN(zl, N, G, bx, y, ZA);
+        var at = arr[i] != null ? q.rechts[arr[i]] : '';
+        if(at){ txt(svaWinText(at), Hh, HS, bx + bw * 0.5, y, ZA, PRUEF_BLAU); if(!gleich) rot(bx + bw * 0.5, y + ZA - 3, bx + bw * 0.5 + br(svaWinText(at), Hh, HS)); }
+        if(gleich) haken(bx + bw - 10, y + ZA/2);
+        else txt(svaWinText(q.rechts[L.loesung[i]]), Hh, 10.5, bx + bw * 0.5, y + ZA, 14, PRUEF_ROT);
+        y += h;
+      });
+      return;
+    }
+    // offene Frage, Text, Zahl und alles andere: Linien mit der Antwort
+    var an = d.a && d.a !== '–' ? String(d.a) : '', zlz = an ? svaUmbruch(an, Hh, HS, bw - 22) : [];
+    var mind = q.typ === 'offen' ? ({1:2, 2:3, 3:4, 4:6}[+q.punkte] || 4) : 1, nl = Math.max(mind, zlz.length);
+    platz(Math.min(nl, 3) * LP);
+    for(var li = 0; li < nl; li++){
+      if(y + LP > UNTEN && !trocken) neu();
+      var ly = y + LP - 2;   // Linie dieser Zeile; die Schrift sitzt mit der Grundlinie 3.5 pt darüber
+      ops.push('0.72 G 0.5 w ' + num(bx) + ' ' + num(H - ly) + ' m ' + num(bx + bw) + ' ' + num(H - ly) + ' l S 0 G 0.75 w');
+      if(zlz[li] != null){
+        txtB(zlz[li], Hh, HS, bx + 3, ly - 3.5, PRUEF_BLAU);
+        if(d.pkt <= 0) rot(bx + 3, ly - 0.5, bx + 3 + br(zlz[li], Hh, HS));
+      }
+      y += LP;
+    }
+    if(ok && an) haken(bx + bw - 6, y - LP * Math.max(1, nl) + 11);
+    if(!ok && d.r){ y += 2; loesText(String(d.r), 11, bx, bw); y += 2; }
+  };
+
+  // ---- Aufgaben
+  P.aufgaben.forEach(function(a){
+    var zeichne = function(){
+      var kopfZ = 'Aufgabe ' + a.nr + ' – ' + a.titel, rb = br('(', N, G) + br(svaWinText(pt(a.pk)), Hh, 13) + br(svaWinText(' / ' + pt(a.max) + ')'), N, G);
+      var tzl = svaUmbruch(kopfZ, B, G, CW - rb - 10);
+      zeilenN(tzl, B, G, M, y, ZA);
+      punkteRechts(a.pk, a.max, 13);
+      y += tzl.length * ZA + 2;
+      if(a.fragen.length === 1){
+        var sz = svaUmbruch(a.fragen[0].q.frage || '', N, G, CW); zeilenN(sz, N, G, M, y, ZA); y += sz.length * ZA + 3;
+        frageZeichnen(a.fragen[0], '');
+      } else {
+        txt('Beantworte die Fragen.', N, G, M, y, ZA); y += ZA + 3;
+        a.fragen.forEach(function(f, k){
+          var pre = 'abcdefgh'.charAt(k) + ') ', sz = svaUmbruch(f.q.frage || '', N, G, CW - 16 - 80);
+          platz(ZA * 3);
+          txt(pre, N, G, M, y, ZA); zeilenN(sz, N, G, M + 16, y, ZA);
+          punkteRechts(f.d.pkt, f.d.max, 12.5);
+          y += sz.length * ZA + 2;
+          frageZeichnen(f, pre);
+          y += 4;
+        });
+      }
+      y += 12;
+    };
+    var h = mess(zeichne);
+    if(y + h > UNTEN && h <= UNTEN - M) neu();
+    zeichne();
+  });
+
+  // ---- Rückmeldung (KI-Feedback), falls vorhanden
+  if(P.rueck){
+    var rz = function(titel, liste){
+      if(!liste.length) return;
+      platz(ZA * 3); txt(svaWinText(titel), B, G, M, y, ZA); y += ZA;
+      liste.forEach(function(s){ var zl = svaUmbruch('• ' + s, Hh, 12, CW - 10); platz(zl.length * 19); zeilenN(zl, Hh, 12, M + 8, y, 19, PRUEF_ROT); y += zl.length * 19; });
+      y += 6;
+    };
+    platz(ZA * 5); y += 6;
+    linie(M, y, M + CW, y, '0.7 0.7 0.7', 0.5); y += 8;
+    rz('Rückmeldung: Das machst du gut', P.rueck.staerken);
+    rz('Deine nächsten Schritte', P.rueck.schritte);
+  }
+  // ---- Unterschrift der Eltern
+  platz(70); y += 26;
+  [['Gesehen am', 0, CW * 0.3], ['Unterschrift der Eltern', CW * 0.38, CW]].forEach(function(u){
+    linie(M + u[1], y, M + u[2], y, null, 0.75);
+    txt(svaWinText(u[0]), N, 9, M + u[1], y + 3, 12);
+  });
+  fussZeile();
+  return seiten;
+}
+// Klassen-Auswertung (für die Lehrperson): pro Aufgabe Schnitt und volle Punkte, die schwächsten drei, alle Noten.
+function pruefAuswertungBlatt(p, blaetter){
+  var n = blaetter.length, a0 = blaetter[0].papier.aufgaben, sum = 0, ns = 0;
+  var aufgaben = a0.map(function(a, i){
+    var pk = blaetter.map(function(b){ return b.papier.aufgaben[i] ? b.papier.aufgaben[i].pk : 0; });
+    var schnitt = pk.reduce(function(s, x){ return s + x; }, 0) / n;
+    return {nr:a.nr, titel:a.titel, max:a.max, schnitt:schnitt, voll:pk.filter(function(x){ return x >= a.max - 1e-9; }).length, anteil:a.max ? schnitt / a.max : 0};
+  });
+  blaetter.forEach(function(b){ sum += b.papier.pk; var nt = parseFloat(String(b.note).replace(',', '.')); if(!isNaN(nt)){ ns += nt; } });
+  var noten = blaetter.slice().sort(function(x, y2){ return x.name.localeCompare(y2.name, 'de'); }).map(function(b){ return {name:b.name, punkte:pruefZahlText(b.papier.pk) + ' / ' + pruefZahlText(b.papier.max), note:b.note}; });
+  var b0 = blaetter[0];
+  return {titel:'Auswertung – ' + (p.titel || 'Prüfung'), name:'Klasse', klasse:b0.klasse, fach:b0.fach, datum:b0.datum, note:'', punkte:'', details:[], papier:{aufgaben:[], pk:0, max:0},
+    auswertung:{n:n, aufgaben:aufgaben, noten:noten, schwach:aufgaben.slice().sort(function(x, y2){ return x.anteil - y2.anteil; }).slice(0, 3).filter(function(a){ return a.anteil < 1; }),
+      kopf:n + ' Schüler:innen · Schnitt ' + pruefZahlText(Math.round(sum / n * 10) / 10) + ' / ' + pruefZahlText(b0.papier.max) + ' Punkte · Notenschnitt ' + pruefZahlText(Math.round(ns / n * 100) / 100)}};
 }
 // Frühere Diktate derselben Klasse: pro Person die falsch geschriebenen Wörter («richtig→geschrieben» → Titel des Diktats).
 async function pruefDiktatFrueher(p){
@@ -42390,7 +42815,7 @@ function pruefDownloadDialog(p){
   var n = pruefAbgabenListe(p).length, bankLaedt = pruefArt(p) === 'bank' && !pruef.loes[p.id];
   openModal('<h3>📄 Prüfungen herunterladen</h3>'+
     '<p>'+(bankLaedt ? 'Die Abgaben werden zusammengestellt.' : n ? '<b>'+n+'</b> '+(n === 1 ? 'Abgabe' : 'Abgaben')+' (alle, die abgegeben haben).' : 'Noch niemand hat abgegeben.')+'</p>'+
-    '<p class="pr-hinweis">Pro Person ein PDF («Name – '+esc(p.titel || 'Prüfung')+'.pdf») mit allen Aufgaben samt Bildern, Antworten, Punkten, der Note und einer Zeile für die Unterschrift der Eltern. '+
+    '<p class="pr-hinweis">Pro Person ein PDF («Name – '+esc(p.titel || 'Prüfung')+'.pdf») mit allen Aufgaben samt Bildern, Antworten, Punkten, der Note und einer Zeile für die Unterschrift der Eltern'+(pruefPapierArt(p) ? ' – wie das korrigierte Papierblatt: Antworten blau, Korrektur rot, dazu «_Auswertung» für dich' : '')+'. '+
     'Dazu «_Alle – …pdf» zum Drucken in einem Rutsch: jede Person beginnt auf einem neuen Blatt, auch doppelseitig.</p>'+
     (ordnerGeht ? '' : '<p class="pr-hinweis">In diesem Browser kannst du keinen Ordner wählen – du bekommst die Dateien als Download. Mit Chrome, Edge oder der Desktop-App der Library landen sie direkt im Ordner deiner Wahl.</p>')+
     '<div class="modal-actions"><button class="btn btn-ghost btn-sm" id="modalCancel" type="button">Abbrechen</button>'+
@@ -42412,11 +42837,14 @@ function pruefDownloadDialog(p){
       var wied = p.diktat ? await pruefDiktatFrueher(p) : null;
       var dateien = [], blaetter = liste.map(function(r){ return pruefAbgabeBlatt(p, r, wied); });
       var bildMap = await pruefBlattBilder(blaetter, melde);
+      var papier = blaetter.length && blaetter.every(function(b){ return b.papier; });
+      if(papier){ melde('Schrift und Logo …'); bildMap.set('__logo', await pruefLogoJpeg()); await pruefHandLaden(); }
       for(var i = 0; i < liste.length; i++){
         melde('PDF ' + (i + 1) + ' von ' + liste.length + ' …');
         dateien.push({name:pruefDownloadName(p, liste[i].name), bytes:await pruefPdf([blaetter[i]], false, bildMap)});
       }
       melde('Sammel-PDF …');
+      if(papier) dateien.unshift({name:'_Auswertung – ' + (bkSicher(p.titel) || 'Prüfung') + '.pdf', bytes:await pruefPdf([pruefAuswertungBlatt(p, blaetter)], false, bildMap)});
       if(p.diktat) dateien.unshift({name:'_Klassenübersicht – ' + (bkSicher(p.titel) || 'Diktat') + '.pdf', bytes:await pruefPdf([pruefUebersichtBlatt(p, blaetter)], false, bildMap)});
       dateien.unshift({name:'_Alle – ' + (bkSicher(p.titel) || 'Prüfung') + '.pdf', bytes:await pruefPdf(blaetter, true, bildMap), alle:true});
       if(ordner){
