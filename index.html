@@ -42458,11 +42458,14 @@ function pruefPapierSeiten(b, c){
     });
   };
   var pt = function(v){ return pruefZahlText(v); };
-  // «(  pk / max)» rechtsbündig: pk rot in Handschrift
-  var punkteRechts = function(pkV, maxV, hs){
-    var a1 = '(', a2 = svaWinText(pt(pkV)), a3 = svaWinText(' / ' + pt(maxV) + ')'), w1 = br(a1, N, G), w2 = br(a2, Hh, hs), w3 = br(a3, N, G), x = M + CW - (w1 + w2 + w3);
-    txt(a1, N, G, x, y, ZA); txt(a2, Hh, hs, x + w1, y, ZA, PRUEF_ROT); txt(a3, N, G, x + w1 + w2, y, ZA);
-    return w1 + w2 + w3;
+  // «(pk / max)» rechtsbündig: pk rot in Handschrift. total = true: «Total  pk / max» im Kasten (Aufgabe mit mehreren Teilen:
+  // die Punkte von a), b) … zählen zusammen und sind hier schon zusammengezählt).
+  var punkteRechts = function(pkV, maxV, hs, total){
+    var a1 = total ? 'Total ' : '(', a2 = svaWinText(pt(pkV)), a3 = svaWinText(total ? ' / ' + pt(maxV) : ' / ' + pt(maxV) + ')'), f1 = total ? B : N;
+    var w1 = br(a1, f1, G), w2 = br(a2, Hh, hs), w3 = br(a3, f1, G), x = M + CW - (w1 + w2 + w3) - (total ? 6 : 0);
+    if(total) ops.push('0.75 w ' + num(x - 6) + ' ' + num(H - y - ZA + 1) + ' ' + num(w1 + w2 + w3 + 12) + ' ' + num(ZA - 2) + ' re S');
+    txt(a1, f1, G, x, y, ZA); txt(a2, Hh, hs, x + w1, y, ZA, PRUEF_ROT); txt(a3, f1, G, x + w1 + w2, y, ZA);
+    return w1 + w2 + w3 + (total ? 12 : 0);
   };
 
   neu();
@@ -42687,16 +42690,17 @@ function pruefPapierSeiten(b, c){
   // ---- Aufgaben
   P.aufgaben.forEach(function(a){
     var zeichne = function(){
-      var kopfZ = 'Aufgabe ' + a.nr + ' – ' + a.titel, rb = br('(', N, G) + br(svaWinText(pt(a.pk)), Hh, 13) + br(svaWinText(' / ' + pt(a.max) + ')'), N, G);
-      var tzl = svaUmbruch(kopfZ, B, G, CW - rb - 10);
+      var mehrere = a.fragen.length > 1, kopfZ = 'Aufgabe ' + a.nr + ' – ' + a.titel;
+      var rb = mehrere ? br('Total ', B, G) + br(svaWinText(pt(a.pk)), Hh, 13) + br(svaWinText(' / ' + pt(a.max)), B, G) + 12 : br('(', N, G) + br(svaWinText(pt(a.pk)), Hh, 13) + br(svaWinText(' / ' + pt(a.max) + ')'), N, G);
+      var tzl = svaUmbruch(kopfZ, B, G, CW - rb - 14);
       zeilenN(tzl, B, G, M, y, ZA);
-      punkteRechts(a.pk, a.max, 13);
+      punkteRechts(a.pk, a.max, 13, mehrere);
       y += tzl.length * ZA + 2;
       if(a.fragen.length === 1){
         var sz = svaUmbruch(a.fragen[0].q.frage || '', N, G, CW); zeilenN(sz, N, G, M, y, ZA); y += sz.length * ZA + 3;
         frageZeichnen(a.fragen[0], '');
       } else {
-        txt('Beantworte die Fragen.', N, G, M, y, ZA); y += ZA + 3;
+        txt(svaWinText('Beantworte die Fragen. Die Punkte von ' + 'abcdefgh'.charAt(0) + ') bis ' + 'abcdefgh'.charAt(a.fragen.length - 1) + ') zählen zusammen: Total ' + pt(a.max) + ' P.'), N, G, M, y, ZA); y += ZA + 3;
         a.fragen.forEach(function(f, k){
           var pre = 'abcdefgh'.charAt(k) + ') ', sz = svaUmbruch(f.q.frage || '', N, G, CW - 16 - 80);
           platz(ZA * 3);
