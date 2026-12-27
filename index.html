@@ -16884,9 +16884,20 @@ function offenMerken(uid, rid, f){
 // Ein einzelnes Zeitlimit (langsames Netz, Tab im Hintergrund) ist noch kein Fehler: der Stand ist als «offen» gemerkt und wird
 // alle 30 s nachgereicht. Gemeldet und angezeigt wird erst, wenn er nach OFFEN_WARNEN_MS immer noch nicht angekommen ist.
 var OFFEN_WARNEN_MS = 5*60*1000;
+// Die 5 Minuten zählen nur, solange das Gerät wach ist (27.12.2026, Lilly G2a/Laura G2b): Laptop am Abend zugeklappt, am Morgen
+// ist das Netz erst nach einigen Sekunden da – das gab sofort eine Warnung, obwohl der Stand kurz darauf ankam.
+// Schlaf erkennt man an der Lücke im Takt (im Hintergrund-Tab läuft er höchstens auf 1 Min. gedrosselt).
+var wachSeit = Date.now(), wachTakt = Date.now();
+function wachPruefen(){
+  var jetzt = Date.now();
+  if(jetzt - wachTakt > 2*60*1000) wachSeit = jetzt;
+  wachTakt = jetzt;
+  return wachSeit;
+}
+setInterval(wachPruefen, 10000);
 function offenUeberfaellig(uid, rid, err){
-  var o = offenLesen(uid, rid);
-  if(!o || !o.seit || Date.now() - o.seit < OFFEN_WARNEN_MS || document.visibilityState === 'hidden') return;
+  var o = offenLesen(uid, rid), wach = wachPruefen();
+  if(!o || !o.seit || Date.now() - Math.max(o.seit, wach) < OFFEN_WARNEN_MS || document.visibilityState === 'hidden') return;
   console.error('Stand seit über 5 Minuten nicht in der Library (Übung ' + rid + ')', err || new Error('keine Antwort vom Server'));
   standWarnung();
 }
