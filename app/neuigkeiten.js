@@ -3,6 +3,7 @@
 // Klassisches Skript vor dem Modul-Skript. Nach jeder Änderung: node admin/versionen.js
 
 const NEUIGKEITEN = [
+  {id:'2027-01-02-neue-version-ruhig', datum:'2027-01-02', fuer:'lehrer', text:'🔄 Der Hinweis «Neue Version der Library» kommt nur noch, wenn ein Tab länger als 12 Stunden offen ist. Sonst lädt die Library die neue Fassung beim nächsten Öffnen von selbst.'},
   {id:'2027-01-02-folien-schrift-ton', datum:'2027-01-02', fuer:'lehrer', text:'🎞️ PowerPoints in der Library: Neu hochgeladene Folien behalten ihre Schriftart, und hinterlegter Ton (MP3) lässt sich mit einem Klick auf das Symbol abspielen und anhalten.'},
   {id:'2027-01-02-weitermachen-widget', datum:'2027-01-02', fuer:'alle', text:'▶️ «Weitermachen» (zuletzt geöffnet) ist nicht mehr automatisch auf der Startseite. Möchtest du es zurück? ⚙️ Einstellungen › 🧩 Widgets › Startseite › «＋ Hinzufügen».'},
   {id:'2026-12-17-pruefung-papierstil', datum:'2026-12-17', fuer:'lehrer', text:'📄 Online-Prüfungen herunterladen sieht jetzt aus wie das korrigierte Papierblatt: Antworten der Schüler:innen blau in Handschrift, auf den Linien; Korrektur rot mit Haken, Kreis bei falsch Angekreuztem, rot unterstrichenen falschen Antworten, der richtigen Lösung darunter und den Punkten pro Aufgabe. Bilder, Tabellen und Lückentexte kommen wie auf Papier mit. Dazu gibt es ein Blatt «_Auswertung» für dich: Schnitt pro Aufgabe, was nochmals zu besprechen ist und alle Noten. Diktate, Tipptests und Übungstrainer-Prüfungen bleiben wie bisher.'},

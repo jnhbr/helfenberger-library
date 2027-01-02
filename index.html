@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=1bf5d1f389" defer></script>
-<script src="app/neuigkeiten.js?v=9d065fa523" defer></script>
+<script src="app/neuigkeiten.js?v=445b32af5d" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -50258,9 +50258,14 @@ function registerAppServiceWorker(){
    nur die Kopfzeilen (HEAD), nicht die ganze Datei. Nicht den ETag vergleichen:
    GitHub liefert dieselbe Datei mit Stempeln aus, die ein paar Sekunden
    auseinanderliegen (02.01.2027: Fehlalarm ohne neue Version). Darum zählt erst
-   ein Abstand von mindestens NEU_ABSTAND. */
+   ein Abstand von mindestens NEU_ABSTAND.
+   Seit 02.01.2027 meldet sich die Library nur noch in Tabs, die länger als NEU_OFFEN
+   offen sind (Jan: «will ständig aktualisiert werden»; an Tagen mit mehreren Freigaben
+   kam der Hinweis jedes Mal). Alle anderen bekommen die neue Fassung beim nächsten
+   Öffnen. Dringendes läuft über pflicht-update.json. */
 var NEU_CACHE = 'hl-app-v7';   // = CACHE in sw-push.js
 var NEU_ABSTAND = 2 * 60 * 1000;
+var NEU_OFFEN = 12 * 60 * 60 * 1000;
 var neueVersion = { start:Date.now(), bedient:false, gemeldet:false, stempel:null, zuletzt:0 };
 function neueVersionStempel(){
   return fetch(new URL('index.html', location.href).href, { method:'HEAD', cache:'no-store' }).then(function(r){
@@ -50353,6 +50358,7 @@ function pflichtUpdateLos(){
 }
 function neueVersionDa(){
   if(neueVersion.gemeldet) return;
+  if(Date.now() - neueVersion.start < NEU_OFFEN) return;   // kommt beim nächsten Öffnen von selbst
   // Gerade erst neu geladen (Knopf oder stilles Neuladen): nicht gleich nochmal melden.
   try{ if(Date.now() - Number(sessionStorage.getItem('hl_neu_zeit') || 0) < 5 * 60 * 1000) return; }catch(e){}
   // Nie während einer Prüfung stören. Nicht als gemeldet merken: Das regelmässige
