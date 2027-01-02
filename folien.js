@@ -101,7 +101,7 @@ function base64(b){
 }
 function mime(name){
   var e = (name.split('.').pop() || '').toLowerCase();
-  return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp' }[e] || null;
+  return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' }[e] || null;
 }
 function relPfad(basis, ziel){
   if(ziel.charAt(0) === '/') return ziel.slice(1);
@@ -147,7 +147,7 @@ function absatz(p, rels){
     if(rPr.a.b === '1') s.push('font-weight:700');
     if(rPr.a.i === '1') s.push('font-style:italic');
     var fc = farbe(eins(rPr, 'a:solidFill')); if(fc) s.push('color:' + fc);
-    var lat = pfad(rPr, ['a:latin']); if(lat && lat.a.typeface) s.push('font-family:"' + lat.a.typeface.replace(/"/g, '') + '",Arial,Helvetica,sans-serif');
+    var lat = pfad(rPr, ['a:latin']); if(lat && lat.a.typeface) s.push("font-family:'" + lat.a.typeface.replace(/["'<>;&\\]/g, '') + "',Arial,Helvetica,sans-serif");   // einfache Anführungszeichen: steht in style="…"
     var link = pfad(rPr, ['a:hlinkClick']), href = link && link.a['r:id'] && rels[link.a['r:id']] && rels[link.a['r:id']].extern ? rels[link.a['r:id']].ziel : null;
     var u = rPr.a.u && rPr.a.u !== 'none';
     var inner = esc(t);
@@ -222,7 +222,14 @@ function bildElement(pic, rels, medien){
   else if(prst === 'roundRect') rad = ';border-radius:' + px2(Math.min(w, h) / PX * 0.16667) + 'px';
   var descr = pfad(pic, ['p:nvPicPr', 'p:cNvPr']);
   var alt = descr && descr.a.descr && !/^\//.test(descr.a.descr) ? descr.a.descr : '';
-  return '<div class="fl-el" style="left:' + px(x) + 'px;top:' + px(y) + 'px;width:' + px(w) + 'px;height:' + px(h) + 'px;overflow:hidden' + rad + '">' +
+  // 🔊 Ton (PowerPoint: Bild mit hinterlegtem Audio): Klick spielt ab, nochmals Klick hält an – nur auf der grossen Folie
+  var nv = pfad(pic, ['p:nvPicPr', 'p:nvPr']), av = nv && (eins(nv, 'a:audioFile') || eins(nv, 'a:videoFile')), ar = av && rels[av.a['r:link']];
+  var ton = ar && medien[relPfad('ppt/slides/x', ar.ziel)], tonHtml = '', tonAttr = '';
+  if(ton && /^data:audio/.test(ton)){
+    tonHtml = '<audio preload="auto" src="' + ton + '"></audio>'; rad += ';cursor:pointer';
+    tonAttr = ' title="Ton abspielen / anhalten" onclick="event.stopPropagation();if(!this.closest(\'#fl-fit\'))return;var a=this.querySelector(\'audio\');if(a.paused)a.play();else a.pause()"';
+  }
+  return '<div class="fl-el"' + tonAttr + ' style="left:' + px(x) + 'px;top:' + px(y) + 'px;width:' + px(w) + 'px;height:' + px(h) + 'px;overflow:hidden' + rad + '">' + tonHtml +
     '<img alt="' + esc(alt) + '" src="' + quelle + '" style="position:absolute;max-width:none;width:' + px2(iw) + 'px;height:' + px2(ih) + 'px;left:' + px2(-l * iw) + 'px;top:' + px2(-t * ih) + 'px"></div>';
 }
 
@@ -264,7 +271,7 @@ async function pptxZuHtml(bytes, opt){
       dateien[nm] = dec.decode(await lies(nm));
     } else if(/^ppt\/media\//.test(nm) && mime(nm)){
       var d = await lies(nm);
-      medien[nm] = 'data:' + mime(nm) + ';base64,' + base64(opt.bildFilter ? await opt.bildFilter(d, mime(nm)) : d);
+      medien[nm] = 'data:' + mime(nm) + ';base64,' + base64(opt.bildFilter && /^image/.test(mime(nm)) ? await opt.bildFilter(d, mime(nm)) : d);
     }
   }
   if(!dateien['ppt/presentation.xml']) throw new Error('Keine PowerPoint-Datei (presentation.xml fehlt).');
@@ -302,6 +309,8 @@ async function pptxZuHtml(bytes, opt){
 function jsonEin(o){ return JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); }
 
 var DECK_CSS = [
+  // Handschrift der Deutschfolien (Kalam, OFL); die Folien laufen als srcdoc auf der Library, der Pfad gilt ab dort
+  '@font-face{font-family:"Mappe Hand";src:local("Mappe Hand"),url(sva/schrift-hand.ttf) format("truetype");font-display:swap}',
   ':root{--fl-bg:#1b1d22;--fl-bar:#252830;--fl-ink:#f1f2f4;--fl-dim:#9aa0ab;--fl-acc:#e8b84a;color-scheme:dark}',
   '*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--fl-bg);color:var(--fl-ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}',
   '#fl-app{display:flex;flex-direction:column;height:100%}',
@@ -363,6 +372,7 @@ var DECK_JS = '(' + function(){
   var fit = $('fl-fit');
   function zeige(k){
     i = Math.max(0, Math.min(N - 1, k));
+    [].forEach.call(fit.querySelectorAll('audio'), function(a){ a.pause(); });
     fit.innerHTML = boxHtml(i);
     fitIn(fit, document.body.classList.contains('fl-voll') ? 0 : 10);
     $('fl-nr').textContent = (i + 1) + ' / ' + N;
