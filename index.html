@@ -50254,14 +50254,18 @@ function registerAppServiceWorker(){
    Seit 21.10.2026 geht ein neuer Stand nicht mehr nur nachts live, sondern
    etwa 15 Minuten nach grünem «Prüfen». Darum fragt auch ein Tab, der lange
    offen bleibt (Beamer, iPads), alle 10 Minuten und beim Zurückkommen in den
-   Tab nach, ob index.html einen anderen Stempel (ETag) hat als beim ersten
-   Nachsehen – nur die Kopfzeilen (HEAD), nicht die ganze Datei. */
+   Tab nach, ob index.html jünger ist (Last-Modified) als beim ersten Nachsehen –
+   nur die Kopfzeilen (HEAD), nicht die ganze Datei. Nicht den ETag vergleichen:
+   GitHub liefert dieselbe Datei mit Stempeln aus, die ein paar Sekunden
+   auseinanderliegen (02.01.2027: Fehlalarm ohne neue Version). Darum zählt erst
+   ein Abstand von mindestens NEU_ABSTAND. */
 var NEU_CACHE = 'hl-app-v7';   // = CACHE in sw-push.js
+var NEU_ABSTAND = 2 * 60 * 1000;
 var neueVersion = { start:Date.now(), bedient:false, gemeldet:false, stempel:null, zuletzt:0 };
 function neueVersionStempel(){
   return fetch(new URL('index.html', location.href).href, { method:'HEAD', cache:'no-store' }).then(function(r){
     if(!r.ok) return null;
-    return r.headers.get('etag') || r.headers.get('last-modified') || null;
+    return Date.parse(r.headers.get('last-modified') || '') || null;
   }).catch(function(){ return null; });
 }
 function neueVersionNachsehen(){
@@ -50270,11 +50274,11 @@ function neueVersionNachsehen(){
   neueVersionStempel().then(function(st){
     if(!st) return;
     if(!neueVersion.stempel){ neueVersion.stempel = st; return; }
-    if(st !== neueVersion.stempel){
-      // Erst melden, wenn ein zweites Nachsehen denselben neuen Stempel liefert
+    if(st - neueVersion.stempel >= NEU_ABSTAND){
+      // Erst melden, wenn auch ein zweites Nachsehen die jüngere Fassung zeigt
       // (verschiedene Server können kurz verschiedene Stempel für dieselbe Datei geben).
       setTimeout(function(){
-        neueVersionStempel().then(function(st2){ if(st2 && st2 === st && st2 !== neueVersion.stempel) neueVersionDa(); });
+        neueVersionStempel().then(function(st2){ if(st2 && st2 - neueVersion.stempel >= NEU_ABSTAND) neueVersionDa(); });
       }, 20000);
     }
   });
