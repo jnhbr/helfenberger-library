@@ -57,7 +57,7 @@ function winterAn(){ var aus = false; try{ aus = localStorage.getItem('hl_winter
 <!-- Seit 25.11.2026 ausgelagert (Etappe 5a). Der ?v=-Stempel kommt von node admin/versionen.js.
      defer = läuft in dieser Reihenfolge vor dem Modul-Skript, die Namen (NEUIGKEITEN, ENERGIZER …) sind dort direkt sichtbar. -->
 <script src="app/daten.js?v=1bf5d1f389" defer></script>
-<script src="app/neuigkeiten.js?v=163e8c2e37" defer></script>
+<script src="app/neuigkeiten.js?v=622c5c1606" defer></script>
 <script src="app/spiele-daten.js?v=c6a9a47ec0" defer></script>
 <script type="module">
 import {
@@ -50413,16 +50413,21 @@ var LEISTE_ITEMS = [
 ];
 var START_ITEMS = [ {id:'stpJetzt', label:'🗓️ Jetzt / Als Nächstes (Stundenplan)'}, {id:'weiter', label:'▶️ Weitermachen (zuletzt geöffnet)'} ];
 
+// Widgets, die standardmässig ausgeblendet sind (Jan, 02.01.2027: «Weitermachen» nur noch auf Wunsch). Wer eines holt, hat in layout.aus
+// den Eintrag 'an:<key>'. So gilt der neue Standard für alle, auch für bereits gespeicherte Anordnungen und nach «↺ Standard».
+var LAYOUT_STANDARD_AUS = ['start:weiter'];
+
 function layoutIstLehrer(){ return !!(state.profile && state.profile.role === 'teacher'); }
 function layoutRef(){ return doc(db, 'progress', state.user.uid, 'einstellungen', 'layout'); }
 // Sonderfall 💸 Schulden-Liste: Das Widget ist der Ein/Aus-Schalter der Funktion für die
 // ganze Klasse (klassen/{k}/appMeta/schulden), nicht nur ein persönliches Ausblenden.
 function layoutIstAus(key){
   if(key === 'leiste:coinBtn') return !schulden.an || istPraktikum();
+  if(LAYOUT_STANDARD_AUS.indexOf(key) >= 0) return (layout.aus || []).indexOf('an:' + key) < 0;
   return (layout.aus || []).indexOf(key) >= 0;
 }
 function layoutAusAnzahl(){
-  return (layout.aus || []).length;
+  return (layout.aus || []).filter(function(k){ return k.indexOf('an:') !== 0 && LAYOUT_STANDARD_AUS.indexOf(k) < 0; }).length;
 }
 function layoutAusCache(){
   if(!state.user || layoutUid === state.user.uid) return;
@@ -50468,8 +50473,9 @@ function layoutSetAus(key, aus){
     else schalten();
     return;
   }
-  var l = (layout.aus || []).filter(function(k){ return k !== key; });
-  if(aus) l.push(key);
+  var l = (layout.aus || []).filter(function(k){ return k !== key && k !== 'an:' + key; });
+  if(LAYOUT_STANDARD_AUS.indexOf(key) >= 0){ if(!aus) l.push('an:' + key); }
+  else if(aus) l.push(key);
   layout.aus = l;
   layoutSave();
   layoutAnwenden();
